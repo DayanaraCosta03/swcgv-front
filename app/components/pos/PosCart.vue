@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { MinusIcon, PlusIcon, Trash2Icon, UserIcon, XCircleIcon } from "@lucide/vue";
+import {
+  AlertCircleIcon,
+  BanknoteIcon,
+  MinusIcon,
+  PlusIcon,
+  Trash2Icon,
+  UserIcon,
+  XCircleIcon,
+} from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,8 +18,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { TicketData } from "./PosTicket.vue";
+import type { CreateSalePayload } from "~/types/sale";
+
+const emit = defineEmits<{ sold: [ticket: TicketData] }>();
 
 const cart = useCartStore();
+const sales = useSalesStore();
+const config = useConfigStore();
+const auth = useAuthStore();
 const toast = useToast();
 
 const clearOpen = ref(false);
@@ -43,6 +58,87 @@ const onRowKeydown = (event: KeyboardEvent, productId: number) => {
     cart.removeItem(productId);
   }
 };
+
+/** Registra la venta contra la API y, si tiene éxito, emite el ticket. */
+async function processSale() {
+  if (!cart.canComplete || sales.submitting) return;
+
+  const name = cart.customerName.trim();
+  const document = cart.customerDocument.trim();
+
+  const payload: CreateSalePayload = {
+    paymentMethod: cart.paymentMethod,
+    documentType: "TICKET",
+    idempotencyKey: cart.idempotencyKey,
+    items: cart.items.map((i) => ({
+      productId: i.productId,
+      quantity: i.quantity,
+    })),
+    ...(name
+      ? {
+          customer: {
+            name,
+            ...(document
+              ? { document, documentType: cart.documentType }
+              : {}),
+          },
+        }
+      : {}),
+    ...(cart.isYape ? { yapeOperation: cart.yapeOperation.trim() } : {}),
+  };
+
+  const sale = await sales.create(payload);
+  if (!sale) {
+    toast.add({ title: sales.error ?? "No se pudo registrar la venta", color: "error" });
+    return;
+  }
+
+  // Snapshot del ticket ANTES de vaciar el carrito.
+  const ticket: TicketData = {
+    saleId: sale.id,
+    dateTime: new Date().toLocaleString("es-PE", {
+      dateStyle: "short",
+      timeStyle: "short",
+    }),
+    sellerName: auth.user?.name ?? "Vendedor",
+    businessName: config.config?.businessName ?? "Vivero",
+    ruc: config.config?.ruc,
+    phone: config.config?.phone,
+    address: config.config?.address,
+    ...(name ? { customerName: name } : {}),
+    ...(document
+      ? { customerDocument: document, documentType: cart.documentType }
+      : {}),
+    items: cart.items.map((i) => ({
+      name: i.name,
+      quantity: i.quantity,
+      unitPrice: i.price,
+      subtotal: i.price * i.quantity,
+    })),
+    total: cart.total,
+    paymentMethod: cart.paymentMethod,
+    ...(cart.isYape ? { yapeOperation: cart.yapeOperation.trim() } : {}),
+    ...(cart.isCash
+      ? { amountGiven: Number(cart.amountGiven) || 0, change: cart.change }
+      : {}),
+  };
+
+  toast.add({ title: "Venta registrada exitosamente", color: "success" });
+  emit("sold", ticket);
+  cart.clear(); // nueva venta = nueva idempotencyKey
+}
+
+// F9 cobra desde cualquier parte del POS.
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === "F9") {
+    event.preventDefault();
+    processSale();
+  }
+};
+onMounted(() => window.addEventListener("keydown", onKeydown));
+onUnmounted(() => window.removeEventListener("keydown", onKeydown));
+
+defineExpose({ processSale });
 </script>
 
 <template>
@@ -143,29 +239,49 @@ const onRowKeydown = (event: KeyboardEvent, productId: number) => {
       </div>
     </div>
 
+    <!-- Cobro (método de pago + montos) -->
+    <PosPayment />
+
     <!-- Total -->
     <div class="rounded-lg bg-primary/10 p-4">
       <p class="mb-1 text-sm text-muted-foreground">Total a pagar</p>
       <p class="text-3xl font-bold text-primary">{{ formatMoney(cart.total) }}</p>
     </div>
 
-    <!-- Cobro (se implementa en F5.2) -->
+    <!-- Error de registro con reintento -->
+    <div
+      v-if="sales.error"
+      class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+      role="alert"
+    >
+      <AlertCircleIcon class="mt-0.5 size-4 shrink-0" />
+      <div class="flex-1">
+        <p>{{ sales.error }}</p>
+        <button
+          type="button"
+          class="mt-1 font-semibold underline hover:opacity-80"
+          @click="processSale"
+        >
+          Reintentar
+        </button>
+      </div>
+    </div>
+
+    <!-- Procesar venta -->
     <Button
       class="w-full"
       size="lg"
-      disabled
-      title="El cobro se habilita en la siguiente etapa (F5.2)"
+      :disabled="!cart.canComplete || sales.submitting"
+      @click="processSale"
     >
-      Procesar venta (F9)
+      <BanknoteIcon class="mr-2 size-5" />
+      {{ sales.submitting ? "Procesando..." : "Procesar venta (F9)" }}
     </Button>
-    <p class="text-center text-xs text-muted-foreground">
-      El cobro se habilita en la siguiente etapa.
-    </p>
 
     <CommonConfirmDialog
       v-model:open="clearOpen"
       title="Vaciar carrito"
-      description="Se eliminarán todos los productos y los datos del cliente de la venta en curso."
+      description="Se eliminarán todos los productos, los datos del cliente y las opciones de pago de la venta en curso."
       confirm-label="Vaciar"
       @confirm="confirmClear"
     />

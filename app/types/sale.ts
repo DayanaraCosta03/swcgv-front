@@ -1,16 +1,29 @@
 import type { Client } from "~/types/client";
 import type { Product } from "~/types/product";
 
-export type PaymentMethod = "EFECTIVO" | "YAPE" | "PLIN" | "TRANSFERENCIA";
+export type PaymentMethod =
+  | "EFECTIVO"
+  | "TARJETA"
+  | "YAPE"
+  | "PLIN"
+  | "TRANSFERENCIA";
 export type DocumentType = "BOLETA" | "FACTURA" | "TICKET";
 
 // Etiquetas legibles para mostrar en la interfaz y los comprobantes.
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   EFECTIVO: "Efectivo",
+  TARJETA: "Tarjeta",
   YAPE: "Yape",
   PLIN: "Plin",
   TRANSFERENCIA: "Transferencia bancaria",
 };
+
+// Métodos ofrecidos en el POS (fiel al Figma: Efectivo, Tarjeta, Yape).
+export const POS_PAYMENT_METHODS: PaymentMethod[] = [
+  "EFECTIVO",
+  "TARJETA",
+  "YAPE",
+];
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   BOLETA: "Boleta de venta",
@@ -60,9 +73,25 @@ export interface CreateSaleItem {
   quantity: number;
 }
 
+/**
+ * Cliente inline capturado en el POS (nombre + DNI/RUC, texto libre). El back
+ * hace "buscar-o-crear" por documento y lo enlaza a la venta.
+ */
+export interface CreateSaleCustomer {
+  name: string;
+  document?: string;
+  documentType?: "DNI" | "RUC";
+}
+
 export interface CreateSalePayload {
   clientId?: number;
+  customer?: CreateSaleCustomer;
   paymentMethod: PaymentMethod;
   documentType: DocumentType;
+  // uuid generado al iniciar el cobro: un reintento de red no duplica la venta.
+  // Opcional en el tipo (el back genera una si falta); el POS siempre la envía.
+  idempotencyKey?: string;
+  // Nro. de operación cuando el método es YAPE.
+  yapeOperation?: string;
   items: CreateSaleItem[];
 }

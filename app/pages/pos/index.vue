@@ -1,8 +1,21 @@
 <script setup lang="ts">
-import { BanknoteIcon, SearchIcon, ShoppingCartIcon } from "@lucide/vue";
+import {
+  ArrowLeftRightIcon,
+  BanknoteIcon,
+  CheckCircleIcon,
+  PrinterIcon,
+  SearchIcon,
+  ShoppingCartIcon,
+} from "@lucide/vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -11,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { TicketData } from "@/components/pos/PosTicket.vue";
 import { API_URL } from "~/constants/api";
 import type { Product } from "~/types/product";
 
@@ -18,6 +32,7 @@ definePageMeta({ layout: "private" });
 
 const products = useProductsStore();
 const cart = useCartStore();
+const config = useConfigStore();
 const toast = useToast();
 const token = useCookie<string | null>("auth_token");
 
@@ -87,35 +102,47 @@ const onSearchKeydown = (event: KeyboardEvent) => {
   }
 };
 
-// Atajos globales: F2 enfoca el buscador; F9 (cobrar) llega en F5.2.
+// Atajo global: F2 enfoca el buscador. F9 (cobrar) lo maneja PosCart.
 const onGlobalKeydown = (event: KeyboardEvent) => {
   if (event.key === "F2") {
     event.preventDefault();
     focusSearch();
-  } else if (event.key === "F9") {
-    event.preventDefault();
-    toast.add({
-      title: "El cobro se habilita en la siguiente etapa (F5.2)",
-      color: "info",
-    });
   }
 };
 
+const loadCatalog = () =>
+  products.fetchAll({ sortBy: "name", order: "ASC", page: 1, limit: 1000 });
+
 onMounted(() => {
   checkCash();
-  products.fetchAll({
-    sortBy: "name",
-    order: "ASC",
-    page: 1,
-    limit: 1000,
-  });
+  loadCatalog();
   products.fetchCategories();
+  config.load();
   window.addEventListener("keydown", onGlobalKeydown);
 });
 
 onUnmounted(() => {
   window.removeEventListener("keydown", onGlobalKeydown);
 });
+
+// --- Venta registrada: ticket + confirmación ---
+const ticket = ref<TicketData | null>(null);
+const successOpen = ref(false);
+
+function onSold(data: TicketData) {
+  ticket.value = data;
+  successOpen.value = true;
+  loadCatalog(); // refresca el stock tras la venta
+}
+
+function printTicket() {
+  window.print();
+}
+
+function newSale() {
+  successOpen.value = false;
+  nextTick(focusSearch);
+}
 
 const formatMoney = (value: string) => `S/ ${Number(value).toFixed(2)}`;
 
@@ -253,10 +280,55 @@ const shortcuts = [
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <PosCart />
+            <PosCart @sold="onSold" />
           </CardContent>
         </Card>
       </div>
     </div>
+
+    <!-- Ticket imprimible: oculto en pantalla (fuera del viewport), visible al imprimir -->
+    <PosTicket
+      v-if="ticket"
+      :data="ticket"
+      class="pointer-events-none absolute -left-[9999px] top-0"
+      aria-hidden="true"
+    />
+
+    <!-- Confirmación de venta (como el Figma) -->
+    <Dialog v-model:open="successOpen">
+      <DialogContent class="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle class="flex items-center gap-2 text-primary">
+            <CheckCircleIcon class="size-6" />
+            ¡Venta registrada!
+          </DialogTitle>
+        </DialogHeader>
+        <div class="py-4 text-center">
+          <div
+            class="mx-auto mb-4 flex size-16 items-center justify-center rounded-full bg-primary/10"
+          >
+            <CheckCircleIcon class="size-10 text-primary" />
+          </div>
+          <p class="mb-1 text-lg font-semibold">Venta procesada exitosamente</p>
+          <p class="mb-4 text-sm text-muted-foreground">Ticket #{{ ticket?.saleId }}</p>
+          <div
+            v-if="ticket?.change && ticket.change > 0"
+            class="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-700"
+          >
+            <ArrowLeftRightIcon class="size-4" />
+            <span class="font-medium">
+              Vuelto a entregar: S/ {{ ticket.change.toFixed(2) }}
+            </span>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <Button variant="outline" class="flex-1" @click="printTicket">
+            <PrinterIcon class="mr-2 size-4" />
+            Imprimir ticket
+          </Button>
+          <Button class="flex-1" @click="newSale">Nueva venta</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

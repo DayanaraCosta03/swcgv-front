@@ -184,3 +184,29 @@
     line-height: 1.5;
   }
 }
+
+/*
+ * Impresión del ticket de venta (F5.2). El ticket vive oculto en la página
+ * (#pos-ticket-print). Al imprimir, se oculta todo lo demás y solo el ticket
+ * queda visible, ocupando la hoja. Patrón robusto (funciona con portales/dialogs
+ * porque el ticket está en la página, no dentro del modal).
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #pos-ticket-print,
+  #pos-ticket-print * {
+    visibility: visible;
+  }
+  #pos-ticket-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    background: #fff;
+    color: #000;
+  }
+}
