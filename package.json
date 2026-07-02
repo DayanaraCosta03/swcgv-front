@@ -7,26 +7,30 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "dependencies": {
     "@nuxt/a11y": "^1.0.0-alpha.1",
     "@nuxt/hints": "^1.1.2",
     "@nuxt/image": "^2.0.0",
     "@nuxt/ui": "^4.8.1",
+    "chart.js": "^4.5.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.8",
     "nuxt": "^4.4.6",
     "tailwindcss": "^4.3.0",
     "typescript": "^6.0.3",
     "vue": "^3.5.34",
-    "vue-router": "^5.0.7",
-    "zod": "^4.4.3",
-     "chart.js": "^4.5.1",
-    "jspdf": "^4.2.1",
-    "jspdf-autotable": "^5.0.8",
     "vue-chartjs": "^5.3.3",
-    "xlsx": "^0.18.5"
+    "vue-router": "^5.0.7",
+    "xlsx": "^0.18.5",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "^1.2.111"
+    "@iconify-json/lucide": "^1.2.111",
+    "@nuxt/eslint": "^1.16.0",
+    "eslint": "^10.6.0"
   }
 }

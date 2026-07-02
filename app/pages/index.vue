@@ -70,12 +70,12 @@ const onSubmit = async (payload: FormSubmitEvent<Schema>) => {
           description="Ingresa tus credenciales para acceder a tu cuenta"
           icon="i-lucide-user"
           :fields="fields"
-          @submit="onSubmit"
           :loading="isLoading"
           :submit="{
             label: 'Iniciar sesión',
             class: 'text-lg rounded-xl',
           }"
+          @submit="onSubmit"
         >
           <template #title>
             <h1>Inicia sesión</h1>

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        # postinstall corre `nuxt prepare` y genera .nuxt/eslint.config.mjs
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Dependency audit
+        # No bloqueante: xlsx (SheetJS) tiene high sin fix en npm; tratado como
+        # excepcion aceptada (export-only, datos internos). Ver progreso/fase-1.2.md.
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+  secret-scan:
+    # Escaneo de secretos con gitleaks. Reemplaza en CI al hook local de
+    # pre-commit, bloqueado en la maquina de desarrollo por una politica
+    # Windows Application Control (ver progreso/fase-1.2.md).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Run gitleaks
+        run: |
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks detect --source . --redact --exit-code 1

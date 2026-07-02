@@ -50,7 +50,7 @@ const state = reactive<Partial<Schema>>({
 const categoriesList = ref<Category[]>([]);
 const token = useCookie("auth_token");
 
-let searchTimeout: any = null;
+let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
 // Watch categoryName changes to fetch matching categories for the datalist
 watch(

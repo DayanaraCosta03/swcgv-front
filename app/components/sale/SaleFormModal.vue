@@ -271,7 +271,7 @@ const onSubmit = async () => {
                 <th class="px-4 py-2 text-right">P. UNIT.</th>
                 <th class="px-4 py-2 text-center">CANT.</th>
                 <th class="px-4 py-2 text-right">SUBTOTAL</th>
-                <th class="px-4 py-2"></th>
+                <th class="px-4 py-2"/>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">

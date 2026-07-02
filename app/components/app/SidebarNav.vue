@@ -26,7 +26,7 @@ const links = [
         class="size-24 object-contain"
       />
       <p class="text-center text-2xl font-black leading-tight tracking-wide">
-        VIVERO<br />LA HUERTA
+        VIVERO<br >LA HUERTA
       </p>
     </div>
 
