@@ -14,7 +14,8 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # Nuxt 4.4.x requiere Node >=22.12 (ver engines de nuxt/@nuxt/vite-builder)
+          node-version: "22"
           cache: npm
 
       - name: Install dependencies
