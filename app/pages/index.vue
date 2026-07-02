@@ -1,96 +1,111 @@
 <script setup lang="ts">
-import * as z from "zod";
-import type { FormSubmitEvent, AuthFormField } from "@nuxt/ui";
-import type { ResponseAuthLogin } from "~/types/auth";
-import { USER_STORE } from "~/stores/constants";
-import { API_URL } from "~/constants/api";
+import { Sprout } from "@lucide/vue";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-const isLoading = ref<boolean>(false);
-const error = ref();
+definePageMeta({ layout: false });
+
+const auth = useAuthStore();
+const config = useConfigStore();
 const router = useRouter();
 
-const fields: AuthFormField[] = [
-  {
-    name: "email",
-    type: "email",
-    label: "Correo",
-    placeholder: "Ingresa tu correo electrónico",
-    required: true,
-  },
-  {
-    name: "password",
-    label: "Contraseña",
-    type: "password",
-    placeholder: "Ingresa tu contraseña",
-    required: true,
-  },
-];
+const email = ref("");
+const password = ref("");
+const error = ref("");
+const loading = ref(false);
 
-const schema = z.object({
-  email: z.email("Correo invalido"),
-  password: z
-    .string("La contraseña es requerida")
-    .min(8, "Debe tener al menos 8 caractéres"),
-});
+const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
-type Schema = z.output<typeof schema>;
-
-const onSubmit = async (payload: FormSubmitEvent<Schema>) => {
-  isLoading.value = true;
-
-  try {
-    const response = await $fetch<ResponseAuthLogin>(`${API_URL}/auth/login`, {
-      method: "POST",
-      body: payload.data,
-    });
-
-    const token = useCookie("auth_token");
-    token.value = response.token;
-
-    const userCookie = useCookie("user_info");
-    userCookie.value = JSON.stringify(response.user);
-
-    useState(USER_STORE, () => response);
-    error.value = "";
-    router.push("/dashboard");
-  } catch {
-    error.value = "Credenciales invalidas";
-  } finally {
-    isLoading.value = false;
+async function onSubmit() {
+  error.value = "";
+  if (!isValidEmail(email.value)) {
+    error.value = "Ingresa un correo válido.";
+    return;
   }
-};
+  if (!password.value) {
+    error.value = "Ingresa tu contraseña.";
+    return;
+  }
+
+  loading.value = true;
+  try {
+    await auth.login(email.value, password.value);
+    await config.load();
+    await router.push("/inventario");
+  } catch {
+    error.value = "Credenciales inválidas. Verifica e intenta de nuevo.";
+  } finally {
+    loading.value = false;
+  }
+}
 </script>
 
 <template>
-  <UMain class="flex items-center h-screen">
-    <div class="flex flex-col justify-center items-center gap-4 p-4 w-full">
-      <UPageCard class="w-full max-w-md">
-        <UAuthForm
-          :schema="schema"
-          description="Ingresa tus credenciales para acceder a tu cuenta"
-          icon="i-lucide-user"
-          :fields="fields"
-          :loading="isLoading"
-          :submit="{
-            label: 'Iniciar sesión',
-            class: 'text-lg rounded-xl',
-          }"
-          @submit="onSubmit"
+  <main class="flex min-h-screen items-center justify-center bg-background p-4">
+    <div class="w-full max-w-md">
+      <!-- Brand -->
+      <div class="mb-6 flex flex-col items-center">
+        <div
+          class="mb-3 flex size-20 items-center justify-center rounded-full border-2 border-primary/20 bg-primary/10"
         >
-          <template #title>
-            <h1>Inicia sesión</h1>
-          </template>
+          <Sprout class="size-10 text-primary" />
+        </div>
+        <h1
+          class="font-brand text-2xl font-extrabold tracking-wide text-foreground"
+        >
+          VIVERO LA HUERTA
+        </h1>
+        <p class="text-sm text-muted-foreground">Sistema Integral de Gestión</p>
+      </div>
 
-          <template v-if="error" #validation>
-            <LazyUAlert
-              color="error"
-              class="rounded-xl"
-              icon="i-lucide-info"
-              :title="error"
+      <!-- Card de login -->
+      <div class="rounded-xl border border-border bg-card p-6 shadow-sm">
+        <h2 class="mb-1 text-xl font-medium text-card-foreground">
+          Inicia sesión
+        </h2>
+        <p class="mb-5 text-sm text-muted-foreground">
+          Ingresa tus credenciales para acceder.
+        </p>
+
+        <form class="space-y-4" novalidate @submit.prevent="onSubmit">
+          <div class="space-y-1.5">
+            <Label for="email">Correo</Label>
+            <Input
+              id="email"
+              v-model="email"
+              type="email"
+              autocomplete="email"
+              placeholder="tucorreo@ejemplo.com"
+              required
             />
-          </template>
-        </UAuthForm>
-      </UPageCard>
+          </div>
+
+          <div class="space-y-1.5">
+            <Label for="password">Contraseña</Label>
+            <Input
+              id="password"
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              required
+            />
+          </div>
+
+          <p
+            v-if="error"
+            class="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            role="alert"
+          >
+            {{ error }}
+          </p>
+
+          <Button type="submit" class="w-full" :disabled="loading">
+            {{ loading ? "Ingresando…" : "Iniciar sesión" }}
+          </Button>
+        </form>
+      </div>
     </div>
-  </UMain>
+  </main>
 </template>
