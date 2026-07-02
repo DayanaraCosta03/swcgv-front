@@ -8,7 +8,12 @@ export interface Product {
   description: string;
   // Postgres devuelve los `decimal` como string (ej. "12.50").
   price: string;
+  // Costo: solo lectura en inventario (lo actualizan las compras, F2.2).
+  // Null hasta la primera compra.
+  cost: string | null;
   stock: number;
+  // Stock mínimo por producto (F4.1): la alerta salta con stock <= minStock.
+  minStock: number;
   imageUrl: string;
   categoryId: number;
   category: Category;

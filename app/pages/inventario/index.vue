@@ -1,26 +1,64 @@
 <script setup lang="ts">
-import type { Category } from "~/types/category";
-import type {
-  Product,
-  ProductListResponse,
-  ProductSortBy,
-  ProductStats,
-  SortOrder,
-} from "~/types/product";
-import { API_URL } from "~/constants/api";
+import {
+  AlertTriangleIcon,
+  BoxesIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "@lucide/vue";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import type { Product, ProductSortBy, SortOrder } from "~/types/product";
 
 definePageMeta({ layout: "private" });
 
-const toast = useToast();
+const store = useProductsStore();
 
-// --- Filtros (botones Buscar / Categoría / Ordenar del diseño) ---
+// --- Filtros ---
 const searchInput = ref("");
 const search = ref("");
-const categoryId = ref<number | undefined>(undefined);
+const categoryValue = ref("all");
 const sortBy = ref<ProductSortBy>("name");
 const order = ref<SortOrder>("ASC");
 const page = ref(1);
-const limit = ref(10);
+const limit = 10;
+
+const categoryId = computed(() =>
+  categoryValue.value === "all" ? undefined : Number(categoryValue.value),
+);
+
+const totalPages = computed(() => store.pages || 1);
+
+async function load() {
+  await store.fetchAll({
+    search: search.value || undefined,
+    categoryId: categoryId.value,
+    sortBy: sortBy.value,
+    order: order.value,
+    page: page.value,
+    limit,
+  });
+}
 
 // Debounce de la búsqueda para no golpear el backend en cada tecla.
 let debounceTimer: ReturnType<typeof setTimeout>;
@@ -28,96 +66,64 @@ watch(searchInput, (value) => {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     search.value = value;
-    page.value = 1;
   }, 300);
 });
 
-watch([categoryId, sortBy, order], () => {
+// Al cambiar un filtro, se vuelve a la página 1.
+watch([search, categoryValue, sortBy, order], () => {
   page.value = 1;
 });
 
-const query = computed(() => {
-  const q: Record<string, string | number> = {
+// Una sola clave de consulta evita recargas duplicadas al resetear la página.
+const queryKey = computed(() =>
+  JSON.stringify({
+    search: search.value,
+    categoryId: categoryId.value,
     sortBy: sortBy.value,
     order: order.value,
     page: page.value,
-    limit: limit.value,
-  };
-  if (search.value) q.search = search.value;
-  if (categoryId.value) q.categoryId = categoryId.value;
-  return q;
+  }),
+);
+watch(queryKey, () => load());
+
+onMounted(() => {
+  Promise.all([store.fetchCategories(), store.fetchStats(), load()]);
 });
-const token = useCookie("auth_token");
-const headers = computed(() => {
-  const h: Record<string, string> = {};
-  if (token.value) {
-    h.Authorization = `Bearer ${token.value}`;
-  }
-  return h;
-});
-
-// --- Datos: TODO sale de la BD ---
-const { data, pending, refresh } = await useFetch<ProductListResponse>(
-  `${API_URL}/products`,
-  {
-    query,
-    headers,
-    default: () => ({ items: [], total: 0, page: 1, limit: 10, pages: 0 }),
-  },
-);
-
-const { data: stats, refresh: refreshStats } = await useFetch<ProductStats>(
-  `${API_URL}/products/stats`,
-  {
-    headers,
-    default: () => ({ total: 0, inStock: 0, lowStock: 0, outOfStock: 0 }),
-  },
-);
-
-const { data: categories } = await useFetch<Category[]>(
-  `${API_URL}/categories`,
-  {
-    headers,
-    default: () => [],
-  },
-);
-
-const categoryItems = computed(() => [
-  { label: "Todas las categorías", value: undefined },
-  ...(categories.value ?? []).map((c) => ({ label: c.name, value: c.id })),
-]);
-
-const sortItems = [
-  { label: "Nombre", value: "name" },
-  { label: "Categoría", value: "category" },
-];
 
 const statCards = computed(() => [
   {
     label: "TOTAL DE PRODUCTOS",
-    value: stats.value.total,
-    icon: "i-lucide-boxes",
-    iconWrap: "bg-blue-100 text-blue-700",
+    value: store.stats.total,
+    icon: BoxesIcon,
+    wrap: "bg-blue-100 text-blue-700",
   },
   {
     label: "EN STOCK",
-    value: stats.value.inStock,
-    icon: "i-lucide-circle-check",
-    iconWrap: "bg-green-100 text-green-700",
+    value: store.stats.inStock,
+    icon: CircleCheckIcon,
+    wrap: "bg-green-100 text-green-700",
   },
   {
     label: "STOCK BAJO",
-    value: stats.value.lowStock,
-    icon: "i-lucide-triangle-alert",
-    iconWrap: "bg-amber-100 text-amber-700",
+    value: store.stats.lowStock,
+    icon: AlertTriangleIcon,
+    wrap: "bg-amber-100 text-amber-700",
   },
   {
     label: "SIN STOCK",
-    value: stats.value.outOfStock,
-    icon: "i-lucide-circle-x",
-    iconWrap: "bg-red-100 text-red-700",
+    value: store.stats.outOfStock,
+    icon: CircleXIcon,
+    wrap: "bg-red-100 text-red-700",
   },
 ]);
+
+const sortItems: { label: string; value: ProductSortBy }[] = [
+  { label: "Nombre", value: "name" },
+  { label: "Categoría", value: "category" },
+];
+
+const formatMoney = (value: string | null) =>
+  value == null ? "—" : `S/ ${Number(value).toFixed(2)}`;
 
 // --- Modal crear/editar ---
 const formOpen = ref(false);
@@ -127,21 +133,27 @@ const openCreate = () => {
   selectedProduct.value = null;
   formOpen.value = true;
 };
-
 const openEdit = (product: Product) => {
   selectedProduct.value = product;
   formOpen.value = true;
 };
 
 const onSaved = () => {
-  refresh();
-  refreshStats();
+  load();
+  store.fetchStats();
+};
+
+// --- Categorías ---
+const categoryDialogOpen = ref(false);
+const onCategoriesChanged = () => {
+  load();
 };
 
 // --- Eliminar ---
 const deleteOpen = ref(false);
 const productToDelete = ref<Product | null>(null);
 const deleting = ref(false);
+const toast = useToast();
 
 const askDelete = (product: Product) => {
   productToDelete.value = product;
@@ -152,16 +164,11 @@ const confirmDelete = async () => {
   if (!productToDelete.value) return;
   deleting.value = true;
   try {
-    await $fetch(`${API_URL}/products/${productToDelete.value.id}`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${token.value}`,
-      },
-    });
+    await store.remove(productToDelete.value.id);
     toast.add({ title: "Producto eliminado", color: "success" });
     deleteOpen.value = false;
-    refresh();
-    refreshStats();
+    load();
+    store.fetchStats();
   } catch (error) {
     toast.add({
       title: "No se pudo eliminar",
@@ -173,179 +180,216 @@ const confirmDelete = async () => {
     deleting.value = false;
   }
 };
-
-const formatPrice = (price: string) => `S/ ${Number(price).toFixed(2)}`;
 </script>
 
 <template>
   <div class="space-y-6">
     <!-- Encabezado -->
-    <div
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-6 py-9 shadow-sm"
-    >
-      <h1 class="text-2xl font-semibold text-gray-900">
-        INVENTARIO DE PRODUCTOS
-      </h1>
-      <UButton
-        icon="i-lucide-plus"
-        label="NUEVO"
-        size="lg"
-        class="rounded-xl font-semibold"
-        @click="openCreate"
-      />
+    <div>
+      <h1 class="text-2xl font-bold sm:text-3xl">Inventario</h1>
+      <p class="text-sm text-muted-foreground">
+        Gestiona todos los productos del vivero.
+      </p>
     </div>
 
-    <!-- Tarjetas de estadísticas -->
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <div
-        v-for="card in statCards"
-        :key="card.label"
-        class="flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
-      >
-        <div
-          :class="[
-            'flex size-12 shrink-0 items-center justify-center rounded-xl',
-            card.iconWrap,
-          ]"
-        >
-          <UIcon :name="card.icon" class="size-6" />
-        </div>
-        <div class="min-w-0">
-          <p class="text-xs font-semibold tracking-wide text-gray-500">
-            {{ card.label }}
-          </p>
-          <p class="mt-0.5 text-3xl font-bold text-gray-900">{{ card.value }}</p>
-        </div>
-      </div>
+    <!-- Métricas -->
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Card v-for="card in statCards" :key="card.label">
+        <CardContent class="flex items-center gap-4 p-4">
+          <div
+            :class="[
+              'flex size-12 shrink-0 items-center justify-center rounded-xl',
+              card.wrap,
+            ]"
+          >
+            <component :is="card.icon" class="size-6" />
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs font-semibold tracking-wide text-muted-foreground">
+              {{ card.label }}
+            </p>
+            <p class="mt-0.5 text-2xl font-bold">{{ card.value }}</p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
 
     <!-- Barra de herramientas -->
-    <div
-      class="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm"
-    >
-      <UInput
-        v-model="searchInput"
-        icon="i-lucide-search"
-        placeholder="Buscar..."
-        class="min-w-48 flex-1"
-        aria-label="Buscar producto"
-      />
-      <!-- html-validate-disable no-missing-references -->
-      <USelect
-        v-model="categoryId"
-        :items="categoryItems"
-        placeholder="Categoría"
-        icon="i-lucide-tag"
-        class="w-52"
-        aria-label="Filtrar por categoría"
-      />
-      <USelect
-        v-model="sortBy"
-        :items="sortItems"
-        icon="i-lucide-arrow-down-up"
-        class="w-44"
-        aria-label="Ordenar por columna"
-      />
-      <!-- html-validate-enable no-missing-references -->
-      <UButton
-        :icon="
-          order === 'ASC'
-            ? 'i-lucide-arrow-up-narrow-wide'
-            : 'i-lucide-arrow-down-wide-narrow'
-        "
-        color="neutral"
-        variant="outline"
-        class="rounded-xl"
-        :label="order === 'ASC' ? 'Ascendente' : 'Descendente'"
-        @click="order = order === 'ASC' ? 'DESC' : 'ASC'"
-      />
-    </div>
+    <Card>
+      <CardContent class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div class="relative flex-1">
+          <SearchIcon
+            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            v-model="searchInput"
+            placeholder="Buscar productos..."
+            class="pl-9"
+            aria-label="Buscar producto por nombre"
+          />
+        </div>
+
+        <Select v-model="categoryValue">
+          <SelectTrigger class="w-full sm:w-52" aria-label="Filtrar por categoría">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Todas las categorías</SelectItem>
+            <SelectItem
+              v-for="cat in store.categories"
+              :key="cat.id"
+              :value="String(cat.id)"
+            >
+              {{ cat.name }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select v-model="sortBy">
+          <SelectTrigger class="w-full sm:w-44" aria-label="Ordenar por">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="item in sortItems"
+              :key="item.value"
+              :value="item.value"
+            >
+              Ordenar: {{ item.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Button
+          variant="outline"
+          :aria-label="`Orden ${order === 'ASC' ? 'ascendente' : 'descendente'}`"
+          @click="order = order === 'ASC' ? 'DESC' : 'ASC'"
+        >
+          {{ order === "ASC" ? "Ascendente" : "Descendente" }}
+        </Button>
+
+        <div class="flex gap-2">
+          <Button variant="outline" @click="categoryDialogOpen = true">
+            Categorías
+          </Button>
+          <Button @click="openCreate">
+            <PlusIcon />
+            Nuevo
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
 
     <!-- Tabla -->
-    <div class="overflow-hidden rounded-2xl bg-white shadow-sm">
+    <Card class="overflow-hidden py-0">
       <div class="overflow-x-auto">
-        <table class="w-full text-left">
-          <thead class="border-b border-gray-200 bg-gray-50">
-            <tr class="text-sm font-semibold text-gray-700">
-              <th class="px-6 py-4">PRODUCTO</th>
-              <th class="px-6 py-4">ESTADO</th>
-              <th class="px-6 py-4">PRECIO</th>
-              <th class="px-6 py-4">STOCK</th>
-              <th class="px-6 py-4">CATEGORÍA</th>
-              <th class="px-6 py-4 text-right">ACCIONES</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            <tr v-if="pending">
-              <td colspan="6" class="px-6 py-10 text-center text-gray-400">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Producto</TableHead>
+              <TableHead class="hidden sm:table-cell">Categoría</TableHead>
+              <TableHead>Precio</TableHead>
+              <TableHead class="hidden md:table-cell">Costo</TableHead>
+              <TableHead>Stock</TableHead>
+              <TableHead class="hidden sm:table-cell">Estado</TableHead>
+              <TableHead class="text-right">Acciones</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-if="store.loading">
+              <TableCell colspan="7" class="py-10 text-center text-muted-foreground">
                 Cargando productos...
-              </td>
-            </tr>
-            <tr v-else-if="data.items.length === 0">
-              <td colspan="6" class="px-6 py-10 text-center text-gray-400">
+              </TableCell>
+            </TableRow>
+            <TableRow v-else-if="store.items.length === 0">
+              <TableCell colspan="7" class="py-10 text-center text-muted-foreground">
                 No se encontraron productos.
-              </td>
-            </tr>
-            <tr
-              v-for="product in data.items"
-              v-else
-              :key="product.id"
-              class="text-sm text-gray-800 hover:bg-gray-50"
-            >
-              <td class="px-6 py-4">
-                <p class="font-medium text-gray-900">{{ product.name }}</p>
-                <p
-                  v-if="product.description"
-                  class="line-clamp-1 text-xs text-gray-400"
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="product in store.items" v-else :key="product.id">
+              <TableCell class="font-medium">
+                {{ product.name }}
+                <span class="mt-0.5 block text-xs text-muted-foreground sm:hidden">
+                  {{ product.category?.name ?? "—" }}
+                </span>
+              </TableCell>
+              <TableCell class="hidden sm:table-cell">
+                <Badge variant="outline">{{ product.category?.name ?? "—" }}</Badge>
+              </TableCell>
+              <TableCell>{{ formatMoney(product.price) }}</TableCell>
+              <TableCell class="hidden md:table-cell text-muted-foreground">
+                {{ formatMoney(product.cost) }}
+              </TableCell>
+              <TableCell>
+                <span
+                  :class="[
+                    'font-medium',
+                    product.stock <= product.minStock ? 'text-orange-600' : '',
+                  ]"
                 >
-                  {{ product.description }}
-                </p>
-              </td>
-              <td class="px-6 py-4">
+                  {{ product.stock }}
+                  <span class="text-xs text-muted-foreground">
+                    / {{ product.minStock }}
+                  </span>
+                </span>
+              </TableCell>
+              <TableCell class="hidden sm:table-cell">
                 <InventoryProductStatusBadge :status="product.status" />
-              </td>
-              <td class="px-6 py-4 font-medium">
-                {{ formatPrice(product.price) }}
-              </td>
-              <td class="px-6 py-4">{{ product.stock }}</td>
-              <td class="px-6 py-4">{{ product.category?.name ?? "-" }}</td>
-              <td class="px-6 py-4">
+              </TableCell>
+              <TableCell class="text-right">
                 <div class="flex justify-end gap-1">
-                  <UButton
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label="Editar producto"
-                    icon="i-lucide-pencil"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
                     @click="openEdit(product)"
-                  />
-                  <UButton
-                    aria-label="Eliminar producto"
-                    icon="i-lucide-trash-2"
-                    color="error"
+                  >
+                    <PencilIcon />
+                  </Button>
+                  <Button
                     variant="ghost"
-                    size="sm"
+                    size="icon-sm"
+                    aria-label="Eliminar producto"
+                    class="text-destructive"
                     @click="askDelete(product)"
-                  />
+                  >
+                    <Trash2Icon />
+                  </Button>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
 
       <!-- Paginación -->
       <div
-        v-if="data.total > limit"
-        class="flex justify-end border-t border-gray-100 px-6 py-3"
+        v-if="store.total > limit"
+        class="flex items-center justify-between border-t px-4 py-3 text-sm"
       >
-        <LazyUPagination
-          v-model:page="page"
-          :total="data.total"
-          :items-per-page="limit"
-        />
+        <span class="text-muted-foreground">
+          Página {{ page }} de {{ totalPages }} · {{ store.total }} productos
+        </span>
+        <div class="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="page <= 1"
+            @click="page--"
+          >
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="page >= totalPages"
+            @click="page++"
+          >
+            Siguiente
+          </Button>
+        </div>
       </div>
-    </div>
+    </Card>
 
     <!-- Modal crear/editar -->
     <InventoryProductFormModal
@@ -354,29 +398,26 @@ const formatPrice = (price: string) => `S/ ${Number(price).toFixed(2)}`;
       @saved="onSaved"
     />
 
+    <!-- Gestión de categorías -->
+    <InventoryCategoryManagerDialog
+      v-model:open="categoryDialogOpen"
+      @changed="onCategoriesChanged"
+    />
+
     <!-- Confirmación de borrado -->
-    <UModal v-model:open="deleteOpen" title="Eliminar producto">
-      <template #body>
-        <p class="text-gray-600">
-          ¿Seguro que deseas eliminar
-          <span class="font-semibold">{{ productToDelete?.name }}</span
-          >? Esta acción no se puede deshacer.
-        </p>
-        <div class="flex justify-end gap-2 pt-4">
-          <UButton
-            color="neutral"
-            variant="outline"
-            label="Cancelar"
-            @click="deleteOpen = false"
-          />
-          <UButton
-            color="error"
-            label="Eliminar"
-            :loading="deleting"
-            @click="confirmDelete"
-          />
-        </div>
-      </template>
-    </UModal>
+    <CommonConfirmDialog
+      v-model:open="deleteOpen"
+      title="Eliminar producto"
+      confirm-label="Eliminar"
+      :loading="deleting"
+      @confirm="confirmDelete"
+    >
+      <p class="text-sm text-muted-foreground">
+        ¿Seguro que deseas eliminar
+        <span class="font-semibold text-foreground">{{
+          productToDelete?.name
+        }}</span>? Esta acción no se puede deshacer.
+      </p>
+    </CommonConfirmDialog>
   </div>
 </template>
