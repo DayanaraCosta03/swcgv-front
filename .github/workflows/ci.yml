@@ -14,8 +14,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          # Nuxt 4.4.x requiere Node >=22.12 (ver engines de nuxt/@nuxt/vite-builder)
-          node-version: "22"
+          # Node 24 -> npm 11, igual que el entorno de desarrollo. Necesario:
+          # el lockfile lo genera npm 11 y npm 10 (Node 20/22) lo rechaza por
+          # como resuelve deps opcionales (crossws). Node 24 tambien cumple el
+          # engine de Nuxt 4.4.x (^24.11.0).
+          node-version: "24"
           cache: npm
 
       - name: Install dependencies
