@@ -1,10 +1,21 @@
 import { API_URL } from "~/constants/api";
-import type { CreateSalePayload, Sale } from "~/types/sale";
+import type { CreateSalePayload, Sale, SaleListResponse } from "~/types/sale";
+
+/** Filtros del historial de ventas soportados por el back (`GET /sales`). */
+export interface SaleFilters {
+  startDate?: string;
+  endDate?: string;
+  clientId?: number;
+  order?: "ASC" | "DESC";
+  page?: number;
+  limit?: number;
+}
 
 /**
- * Store de ventas (F5.2). Encapsula el POST /sales del POS con estado de carga y
- * error para el flujo de cobro. La idempotencia la garantiza el back: reenviar
- * el mismo `idempotencyKey` devuelve la venta ya registrada en vez de duplicarla.
+ * Store de ventas. Encapsula el `POST /sales` del POS (F5.2, idempotente) y el
+ * listado/detalle para el Historial de Ventas (F6.2). La idempotencia la
+ * garantiza el back: reenviar el mismo `idempotencyKey` devuelve la venta ya
+ * registrada en vez de duplicarla.
  */
 export const useSalesStore = defineStore("sales", () => {
   const token = useCookie<string | null>("auth_token");
@@ -32,7 +43,29 @@ export const useSalesStore = defineStore("sales", () => {
     }
   }
 
-  return { submitting, error, create };
+  /** Historial de ventas (paginado; filtros por fecha/cliente en el back). */
+  async function fetchAll(filters: SaleFilters = {}): Promise<SaleListResponse> {
+    const query: Record<string, string | number> = {
+      order: filters.order ?? "DESC",
+      page: filters.page ?? 1,
+      limit: filters.limit ?? 1000,
+    };
+    if (filters.startDate) query.startDate = filters.startDate;
+    if (filters.endDate) query.endDate = filters.endDate;
+    if (filters.clientId) query.clientId = filters.clientId;
+
+    return $fetch<SaleListResponse>(`${API_URL}/sales`, {
+      query,
+      headers: authHeaders(),
+    });
+  }
+
+  /** Detalle de una venta con sus ítems (`GET /sales/:id`). */
+  async function fetchOne(id: number): Promise<Sale> {
+    return $fetch<Sale>(`${API_URL}/sales/${id}`, { headers: authHeaders() });
+  }
+
+  return { submitting, error, create, fetchAll, fetchOne };
 });
 
 /** Extrae un mensaje de error legible (en español) de un error de $fetch. */

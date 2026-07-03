@@ -54,6 +54,8 @@ export interface Sale {
   totalAmount: string;
   paymentMethod: PaymentMethod;
   documentType: DocumentType;
+  // Nro. de operación cuando el pago fue por Yape (persistido en F2.3).
+  yapeOperation?: string | null;
   client?: Client | null;
   // Solo viene en el detalle (GET /sales/:id), no en el historial.
   saleItems?: SaleItem[];
