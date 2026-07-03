@@ -97,12 +97,18 @@ jobs:
             sleep 2
           done
 
-      - name: Front — instalar navegadores y correr E2E
+      - name: Front — build de producción y correr E2E
         working-directory: swcgv-front
+        env:
+          # El servidor Nitro de producción sirve páginas precompiladas (el dev
+          # server de Nuxt compila cada ruta on-demand y satura los timeouts del
+          # E2E en CI con caché fría).
+          PORT: "3000"
         run: |
           npm ci
           npx playwright install --with-deps chromium
-          npm run dev &
+          npm run build
+          node .output/server/index.mjs &
           for i in $(seq 1 60); do
             [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/)" != "000" ] && break
             sleep 2
