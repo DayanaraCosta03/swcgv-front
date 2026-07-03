@@ -110,11 +110,13 @@ jobs:
           # la compilación on-demand del dev server que satura los timeouts.
           (cd swcgv-back && PORT=8000 node dist/main &)
           (cd swcgv-front && PORT=3000 node .output/server/index.mjs &)
+          # `if/then/fi` (no `[ ] && break`): bajo `set -e` de Actions una
+          # condición falsa en un `&&` suelto abortaría el script.
           for i in $(seq 1 60); do
-            b=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/settings)
-            f=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/)
+            b=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/settings || true)
+            f=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/ || true)
             echo "wait back=$b front=$f"
-            [ "$b" != "000" ] && [ "$f" != "000" ] && break
+            if [ "$b" != "000" ] && [ "$f" != "000" ]; then break; fi
             sleep 2
           done
           cd swcgv-front && npm run test:e2e
