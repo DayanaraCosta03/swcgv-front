@@ -57,6 +57,8 @@ jobs:
       COOKIE_KEY: ci_cookie_key_change_me
       JWT_ACCESS_TOKEN_SECRET: ci_jwt_access_token_secret_change_me
       CORS_ORIGINS: http://localhost:3000
+      CORS_CREDENTIALS: "false"
+      CORS_METHODS: "*"
     services:
       postgres:
         image: postgres:16-alpine
