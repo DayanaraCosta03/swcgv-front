@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import type { Component } from "vue";
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
-  DollarSignIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
   PackageIcon,
@@ -64,7 +64,15 @@ onMounted(() => {
 });
 
 // --- KPIs ---
-const kpis = computed(() => {
+interface Kpi {
+  label: string;
+  value: string;
+  sub?: string;
+  icon?: Component;
+  iconText?: string;
+  iconClass?: string;
+}
+const kpis = computed<Kpi[]>(() => {
   const r = report.value;
   if (!r) return [];
   return [
@@ -72,7 +80,7 @@ const kpis = computed(() => {
       label: "Ventas del día",
       value: isAdmin.value ? soles(r.sales.todayRevenue) : String(r.sales.todayCount),
       sub: isAdmin.value ? `${r.sales.todayCount} transacciones` : "transacciones de hoy",
-      icon: DollarSignIcon,
+      iconText: "S/",
       iconClass: "text-primary",
     },
     {
@@ -232,6 +240,7 @@ watchEffect(() => {
           :value="kpi.value"
           :sub="kpi.sub"
           :icon="kpi.icon"
+          :icon-text="kpi.iconText"
           :icon-class="kpi.iconClass"
         />
       </div>
