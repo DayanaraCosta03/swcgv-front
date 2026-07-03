@@ -17,7 +17,7 @@ const config = computed<{
       return {
         label: "STOCK BAJO",
         variant: "default",
-        class: "bg-orange-500 text-white",
+        class: "bg-orange-700 text-white",
       };
     default:
       return { label: "SIN STOCK", variant: "destructive" };

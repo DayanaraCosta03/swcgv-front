@@ -1,23 +1,21 @@
+import tailwindcss from "@tailwindcss/vite";
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: false },
   modules: [
     "@nuxt/a11y",
-    "@nuxt/ui",
     "@nuxt/image",
     "@nuxt/hints",
     "@nuxt/eslint",
     "@pinia/nuxt",
   ],
   css: ["~/assets/css/main.css"],
-  // El prototipo Figma se diseña en su tema claro (crema #F3EEE3). Forzamos modo
-  // claro para máxima fidelidad visual; el tema oscuro existe pero no se usa aún
-  // (se podría reactivar con un toggle en F8). Evita que el SO en oscuro pinte la
-  // app con el tema .dark y deje de parecerse al Figma.
-  colorMode: {
-    preference: "light",
-    fallback: "light",
+  // Integración de Tailwind v4 vía su plugin de Vite. Antes la aportaba @nuxt/ui
+  // (retirado en F8.1); al quitarlo hay que declararla explícitamente.
+  vite: {
+    plugins: [tailwindcss()],
   },
   // Los componentes de shadcn-vue (app/components/ui/) se importan explícitamente
   // (`@/components/ui/...`), así que los excluimos del auto-import de Nuxt para

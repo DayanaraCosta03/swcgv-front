@@ -6,6 +6,7 @@ import {
   PrinterIcon,
   SearchIcon,
   ShoppingCartIcon,
+  UsersIcon,
 } from "@lucide/vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ const products = useProductsStore();
 const cart = useCartStore();
 const config = useConfigStore();
 const cash = useCashRegisterStore();
+const auth = useAuthStore();
 const toast = useToast();
 
 // --- Estado de caja (banner bloqueante) ---
@@ -149,6 +151,14 @@ const shortcuts = [
         <p class="text-sm text-muted-foreground">
           Registra ventas de forma rápida y con el teclado.
         </p>
+        <NuxtLink
+          v-if="auth.isAdmin"
+          to="/clientes"
+          class="mt-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <UsersIcon class="size-4" />
+          Gestionar clientes
+        </NuxtLink>
       </div>
       <!-- Atajos de teclado visibles -->
       <ul class="flex flex-wrap gap-2" aria-label="Atajos de teclado">

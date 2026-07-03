@@ -99,7 +99,11 @@ const doughnutOptions: ChartOptions<"doughnut"> = {
       <CardContent>
         <div class="h-64">
           <ClientOnly>
-            <Bar :data="sevenDayData" :options="barOptions" />
+            <Bar
+              :data="sevenDayData"
+              :options="barOptions"
+              aria-label="Gráfico de barras de ingresos de los últimos 7 días"
+            />
           </ClientOnly>
         </div>
       </CardContent>
@@ -117,6 +121,7 @@ const doughnutOptions: ChartOptions<"doughnut"> = {
               v-if="payments.length"
               :data="paymentData"
               :options="doughnutOptions"
+              aria-label="Gráfico de anillo de ingresos por método de pago"
             />
             <p v-else class="pt-24 text-center text-sm text-muted-foreground">
               Sin datos de ventas todavía.

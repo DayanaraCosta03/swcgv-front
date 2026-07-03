@@ -37,6 +37,86 @@ jobs:
         continue-on-error: true
         run: npm audit --audit-level=high
 
+  e2e:
+    # E2E Playwright (F8.1) contra el stack completo: Postgres + back + front.
+    # El back vive en otro repo (swcgv-back), así que se clona aparte y se
+    # arranca con seeds (admin + seller + productos) antes de correr los tests.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: swgcv
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d swgcv"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Checkout front
+        uses: actions/checkout@v4
+        with:
+          path: swcgv-front
+
+      - name: Checkout back
+        uses: actions/checkout@v4
+        with:
+          repository: DayanaraCosta03/swcgv-back
+          path: swcgv-back
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Back — instalar, sembrar y arrancar
+        working-directory: swcgv-back
+        env:
+          MAIN_DATABASE_HOST: localhost
+          MAIN_DATABASE_PORT: "5432"
+          MAIN_DATABASE_USERNAME: postgres
+          MAIN_DATABASE_PASSWORD: password
+          MAIN_DATABASE_NAME: swgcv
+          MAIN_DATABASE_SYNCHRONIZE: "true"
+          MAIN_DATABASE_SSL: "false"
+          MAIN_DATABASE_TIMEZONE: "+00:00"
+          COOKIE_KEY: ci_cookie_key_change_me
+          JWT_ACCESS_TOKEN_SECRET: ci_jwt_access_token_secret_change_me
+          CORS_ORIGINS: http://localhost:3000
+          PORT: "8000"
+        run: |
+          npm ci
+          npm run seed
+          npm run build
+          node dist/main &
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null http://localhost:8000/api/settings && break || true
+            # 401 también significa "arriba" (endpoint protegido)
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/settings)" != "000" ] && break
+            sleep 2
+          done
+
+      - name: Front — instalar navegadores y correr E2E
+        working-directory: swcgv-front
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run dev &
+          for i in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/)" != "000" ] && break
+            sleep 2
+          done
+          npm run test:e2e
+
+      - name: Subir reporte de Playwright
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: swcgv-front/playwright-report/
+          retention-days: 7
+
   secret-scan:
     # Escaneo de secretos con gitleaks. Reemplaza en CI al hook local de
     # pre-commit, bloqueado en la maquina de desarrollo por una politica

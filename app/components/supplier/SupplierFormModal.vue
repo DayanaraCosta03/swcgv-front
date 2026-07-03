@@ -1,92 +1,128 @@
 <script setup lang="ts">
 import * as z from "zod";
-import type { FormSubmitEvent } from "@nuxt/ui";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Supplier } from "~/types/supplier";
-import { API_URL } from "~/constants/api";
+import type { SupplierPayload } from "~/stores/suppliers";
 
-const props = defineProps<{
-  supplier?: Supplier | null;
-}>();
-
+const props = defineProps<{ supplier?: Supplier | null }>();
 const emit = defineEmits<{ saved: [] }>();
-
 const open = defineModel<boolean>("open", { default: false });
 
+const suppliersStore = useSuppliersStore();
 const toast = useToast();
-const loading = ref(false);
 
 const isEdit = computed(() => !!props.supplier);
+const loading = ref(false);
 
 const schema = z.object({
   name: z
     .string("El nombre es requerido")
+    .trim()
     .min(1, "El nombre es requerido")
     .max(100, "Máximo 100 caracteres"),
-  phoneNumber: z
-    .string()
-    .max(15, "Máximo 15 caracteres")
-    .optional()
-    .or(z.literal("")),
   ruc: z
     .string()
-    .max(20, "Máximo 20 caracteres")
-    .optional()
-    .or(z.literal("")),
-  email: z
+    .regex(/^\d{11}$/, "El RUC debe tener exactamente 11 dígitos")
+    .optional(),
+  phoneNumber: z
     .string()
-    .max(255, "Máximo 255 caracteres")
-    .optional()
-    .refine((val) => !val || z.string().email().safeParse(val).success, {
-      message: "El formato de correo no es válido",
-    })
-    .or(z.literal("")),
-  address: z
-    .string()
-    .max(500, "Máximo 500 caracteres")
-    .optional()
-    .or(z.literal("")),
-  isActive: z.boolean().optional(),
+    .regex(/^\d{6,15}$/, "El teléfono debe tener entre 6 y 15 dígitos")
+    .optional(),
+  email: z.email("Correo electrónico no válido").optional(),
+  address: z.string().max(500, "Máximo 500 caracteres").optional(),
+  isActive: z.boolean(),
 });
 
-type Schema = z.output<typeof schema>;
-
-const state = reactive<Partial<Schema>>({
-  name: undefined,
-  phoneNumber: undefined,
-  ruc: undefined,
-  email: undefined,
-  address: undefined,
-  isActive: true,
+const form = reactive<{
+  name: string;
+  ruc: string;
+  phoneNumber: string;
+  email: string;
+  address: string;
+  status: "active" | "inactive";
+}>({
+  name: "",
+  ruc: "",
+  phoneNumber: "",
+  email: "",
+  address: "",
+  status: "active",
 });
+const errors = ref<Record<string, string>>({});
 
-const token = useCookie("auth_token");
+// Un opcional vacío se envía como undefined (no como "") para no chocar con las
+// validaciones de longitud del back ni guardar cadenas vacías.
+const opt = (v: string): string | undefined => {
+  const t = v.trim();
+  return t === "" ? undefined : t;
+};
 
-// Fill/clear form when modal opens
+const clearErrors = () => {
+  errors.value = {};
+};
+
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  state.name = props.supplier?.name || "";
-  state.phoneNumber = props.supplier?.phoneNumber || "";
-  state.ruc = props.supplier?.ruc || "";
-  state.email = props.supplier?.email || "";
-  state.address = props.supplier?.address || "";
-  state.isActive = props.supplier ? props.supplier.isActive : true;
+  clearErrors();
+  form.name = props.supplier?.name ?? "";
+  form.ruc = props.supplier?.ruc ?? "";
+  form.phoneNumber = props.supplier?.phoneNumber ?? "";
+  form.email = props.supplier?.email ?? "";
+  form.address = props.supplier?.address ?? "";
+  form.status = props.supplier
+    ? props.supplier.isActive
+      ? "active"
+      : "inactive"
+    : "active";
 });
 
-const onSubmit = async (event: FormSubmitEvent<Schema>) => {
+async function onSubmit() {
+  clearErrors();
+  const parsed = schema.safeParse({
+    name: form.name,
+    ruc: opt(form.ruc),
+    phoneNumber: opt(form.phoneNumber),
+    email: opt(form.email),
+    address: opt(form.address),
+    isActive: form.status === "active",
+  });
+
+  if (!parsed.success) {
+    const collected: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as string;
+      if (key && !collected[key]) collected[key] = issue.message;
+    }
+    errors.value = collected;
+    return;
+  }
+
+  const payload: SupplierPayload = parsed.data;
+
   loading.value = true;
   try {
-    const url = isEdit.value
-      ? `${API_URL}/suppliers/${props.supplier!.id}`
-      : `${API_URL}/suppliers`;
-
-    await $fetch(url, {
-      method: isEdit.value ? "PATCH" : "POST",
-      body: event.data,
-      headers: {
-        Authorization: `Bearer ${token.value}`,
-      },
-    });
-
+    if (isEdit.value) {
+      await suppliersStore.update(props.supplier!.id, payload);
+    } else {
+      await suppliersStore.create(payload);
+    }
     toast.add({
       title: isEdit.value ? "Proveedor actualizado" : "Proveedor creado",
       color: "success",
@@ -103,91 +139,151 @@ const onSubmit = async (event: FormSubmitEvent<Schema>) => {
   } finally {
     loading.value = false;
   }
-};
+}
 </script>
 
 <template>
-  <UModal
-    v-model:open="open"
-    :title="isEdit ? 'Editar proveedor' : 'Agregar proveedor'"
-  >
-    <template #body>
-      <LazyUForm
-        :schema="schema"
-        :state="state"
-        class="space-y-4"
-        @submit="onSubmit"
+  <Dialog v-model:open="open">
+    <DialogContent class="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>{{
+          isEdit ? "Editar proveedor" : "Nuevo proveedor"
+        }}</DialogTitle>
+        <DialogDescription>
+          Completa los datos del proveedor. Los campos con * son obligatorios.
+        </DialogDescription>
+      </DialogHeader>
+
+      <form
+        class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        @submit.prevent="onSubmit"
       >
-        <LazyUFormField label="Nombre del proveedor" name="name" required>
-          <LazyUInput
-            v-model="state.name"
-            class="w-full"
-            placeholder="Ej. Distribuidora del Norte"
-            aria-label="Nombre del proveedor"
+        <div class="space-y-2 sm:col-span-2">
+          <Label for="supplier-name">Nombre *</Label>
+          <Input
+            id="supplier-name"
+            v-model="form.name"
+            placeholder="Ej. Vivero El Sol"
+            :aria-invalid="!!errors.name"
+            aria-describedby="err-supplier-name"
           />
-        </LazyUFormField>
-
-        <div class="grid grid-cols-2 gap-4">
-          <LazyUFormField label="RUC (opcional)" name="ruc">
-            <LazyUInput
-              v-model="state.ruc"
-              class="w-full"
-              placeholder="Ej. 20123456789"
-              aria-label="RUC del proveedor"
-            />
-          </LazyUFormField>
-
-          <LazyUFormField label="Teléfono (opcional)" name="phoneNumber">
-            <LazyUInput
-              v-model="state.phoneNumber"
-              class="w-full"
-              placeholder="Ej. +51999999999"
-              aria-label="Teléfono del proveedor"
-            />
-          </LazyUFormField>
+          <p
+            v-if="errors.name"
+            id="err-supplier-name"
+            role="alert"
+            class="text-xs text-destructive"
+          >
+            {{ errors.name }}
+          </p>
         </div>
 
-        <LazyUFormField label="Correo electrónico (opcional)" name="email">
-          <LazyUInput
-            v-model="state.email"
-            class="w-full"
+        <div class="space-y-2">
+          <Label for="supplier-ruc">RUC</Label>
+          <Input
+            id="supplier-ruc"
+            v-model="form.ruc"
+            inputmode="numeric"
+            maxlength="11"
+            placeholder="20123456789"
+            :aria-invalid="!!errors.ruc"
+            aria-describedby="err-supplier-ruc"
+          />
+          <p
+            v-if="errors.ruc"
+            id="err-supplier-ruc"
+            role="alert"
+            class="text-xs text-destructive"
+          >
+            {{ errors.ruc }}
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <Label for="supplier-phone">Teléfono</Label>
+          <Input
+            id="supplier-phone"
+            v-model="form.phoneNumber"
+            inputmode="numeric"
+            placeholder="987654321"
+            :aria-invalid="!!errors.phoneNumber"
+            aria-describedby="err-supplier-phone"
+          />
+          <p
+            v-if="errors.phoneNumber"
+            id="err-supplier-phone"
+            role="alert"
+            class="text-xs text-destructive"
+          >
+            {{ errors.phoneNumber }}
+          </p>
+        </div>
+
+        <div class="space-y-2 sm:col-span-2">
+          <Label for="supplier-email">Correo electrónico</Label>
+          <Input
+            id="supplier-email"
+            v-model="form.email"
             type="email"
-            placeholder="Ej. contacto@distribuidora.com"
-            aria-label="Correo electrónico del proveedor"
+            placeholder="ventas@proveedor.com"
+            :aria-invalid="!!errors.email"
+            aria-describedby="err-supplier-email"
           />
-        </LazyUFormField>
-
-        <LazyUFormField label="Dirección (opcional)" name="address">
-          <LazyUInput
-            v-model="state.address"
-            class="w-full"
-            placeholder="Ej. Av. Larco 123, Trujillo"
-            aria-label="Dirección del proveedor"
-          />
-        </LazyUFormField>
-
-        <LazyUFormField v-if="isEdit" label="Estado (Activo)" name="isActive">
-          <div class="flex items-center gap-2 pt-1">
-            <LazyUSwitch
-              v-model="state.isActive"
-              aria-label="Proveedor activo"
-            />
-            <span class="text-sm text-gray-500">
-              {{ state.isActive ? 'Activo' : 'Inactivo' }}
-            </span>
-          </div>
-        </LazyUFormField>
-
-        <div class="flex justify-end gap-2 pt-2">
-          <LazyUButton
-            color="neutral"
-            variant="outline"
-            label="Cancelar"
-            @click="open = false"
-          />
-          <LazyUButton type="submit" label="Guardar" :loading="loading" />
+          <p
+            v-if="errors.email"
+            id="err-supplier-email"
+            role="alert"
+            class="text-xs text-destructive"
+          >
+            {{ errors.email }}
+          </p>
         </div>
-      </LazyUForm>
-    </template>
-  </UModal>
+
+        <div class="space-y-2 sm:col-span-2">
+          <Label for="supplier-address">Dirección</Label>
+          <Input
+            id="supplier-address"
+            v-model="form.address"
+            placeholder="Carretera Industrial Km 5, Trujillo"
+            :aria-invalid="!!errors.address"
+            aria-describedby="err-supplier-address"
+          />
+          <p
+            v-if="errors.address"
+            id="err-supplier-address"
+            role="alert"
+            class="text-xs text-destructive"
+          >
+            {{ errors.address }}
+          </p>
+        </div>
+
+        <div class="space-y-2 sm:col-span-2">
+          <Label for="supplier-status">Estado</Label>
+          <Select v-model="form.status">
+            <SelectTrigger id="supplier-status" class="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Activo</SelectItem>
+              <SelectItem value="inactive">Inactivo</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <DialogFooter class="sm:col-span-2">
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="loading"
+            @click="open = false"
+          >
+            Cancelar
+          </Button>
+          <Button type="submit" :disabled="loading">
+            {{ loading ? "Guardando..." : "Guardar" }}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 </template>

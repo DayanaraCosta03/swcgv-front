@@ -1,75 +1,66 @@
 <script setup lang="ts">
-import type {
-  Supplier,
-  SupplierListResponse,
-  SupplierStats,
-} from "~/types/supplier";
-import { API_URL } from "~/constants/api";
+import {
+  ArrowLeftIcon,
+  PencilIcon,
+  PlusIcon,
+  SearchIcon,
+  Trash2Icon,
+  TruckIcon,
+} from "@lucide/vue";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import type { Supplier } from "~/types/supplier";
 
-definePageMeta({ layout: "private" });
+// Directorio de proveedores (F8.1, opción C): solo-admin y sin ítem en el
+// sidebar; se llega desde el Historial de Compras. Las compras leen este mismo
+// listado vía GET /suppliers.
+definePageMeta({ layout: "private", middleware: "admin" });
 
+const store = useSuppliersStore();
 const toast = useToast();
 
 // --- Filtros ---
 const searchInput = ref("");
 const search = ref("");
 const page = ref(1);
-const limit = ref(10);
+const limit = 10;
 
-// Debounce de la búsqueda para evitar saturar el backend
+const totalPages = computed(() => store.pages || 1);
+
+async function load() {
+  await store.fetchAll({ search: search.value || undefined, page: page.value, limit });
+}
+
 let debounceTimer: ReturnType<typeof setTimeout>;
 watch(searchInput, (value) => {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     search.value = value;
-    page.value = 1;
   }, 300);
 });
 
-const query = computed(() => {
-  const q: Record<string, string | number> = {
-    page: page.value,
-    limit: limit.value,
-  };
-  if (search.value) q.search = search.value;
-  return q;
+watch(search, () => {
+  page.value = 1;
 });
 
-const token = useCookie("auth_token");
-const headers = computed(() => {
-  const h: Record<string, string> = {};
-  if (token.value) {
-    h.Authorization = `Bearer ${token.value}`;
-  }
-  return h;
+const queryKey = computed(() =>
+  JSON.stringify({ search: search.value, page: page.value }),
+);
+watch(queryKey, () => load());
+
+onMounted(() => {
+  Promise.all([store.fetchStats(), load()]);
 });
-
-// --- Datos ---
-const { data, pending, refresh } = await useFetch<SupplierListResponse>(
-  `${API_URL}/suppliers`,
-  {
-    query,
-    headers,
-    default: () => ({ items: [], total: 0, page: 1, limit: 10, pages: 0 }),
-  },
-);
-
-const { data: stats, refresh: refreshStats } = await useFetch<SupplierStats>(
-  `${API_URL}/suppliers/stats`,
-  {
-    headers,
-    default: () => ({ total: 0 }),
-  },
-);
-
-const statCards = computed(() => [
-  {
-    label: "TOTAL DE PROVEEDORES",
-    value: stats.value.total,
-    icon: "i-lucide-truck",
-    iconWrap: "bg-teal-100 text-teal-700",
-  },
-]);
 
 // --- Modal crear/editar ---
 const formOpen = ref(false);
@@ -79,15 +70,13 @@ const openCreate = () => {
   selectedSupplier.value = null;
   formOpen.value = true;
 };
-
 const openEdit = (supplier: Supplier) => {
   selectedSupplier.value = supplier;
   formOpen.value = true;
 };
-
 const onSaved = () => {
-  refresh();
-  refreshStats();
+  load();
+  store.fetchStats();
 };
 
 // --- Eliminar ---
@@ -104,16 +93,11 @@ const confirmDelete = async () => {
   if (!supplierToDelete.value) return;
   deleting.value = true;
   try {
-    await $fetch(`${API_URL}/suppliers/${supplierToDelete.value.id}`, {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${token.value}`,
-      },
-    });
+    await store.remove(supplierToDelete.value.id);
     toast.add({ title: "Proveedor eliminado", color: "success" });
     deleteOpen.value = false;
-    refresh();
-    refreshStats();
+    load();
+    store.fetchStats();
   } catch (error) {
     toast.add({
       title: "No se pudo eliminar",
@@ -130,150 +114,160 @@ const confirmDelete = async () => {
 <template>
   <div class="space-y-6">
     <!-- Encabezado -->
-    <div
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-6 py-9 shadow-sm"
-    >
-      <h1 class="text-2xl font-semibold text-gray-900">
-        DIRECTORIO DE PROVEEDORES
-      </h1>
-      <UButton
-        icon="i-lucide-plus"
-        label="NUEVO PROVEEDOR"
-        size="lg"
-        class="rounded-xl font-semibold"
-        @click="openCreate"
-      />
-    </div>
-
-    <!-- Tarjetas de estadísticas -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      <div
-        v-for="card in statCards"
-        :key="card.label"
-        class="flex items-center gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
-      >
-        <div
-          :class="[
-            'flex size-12 shrink-0 items-center justify-center rounded-xl',
-            card.iconWrap,
-          ]"
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <NuxtLink
+          to="/historial-compras"
+          class="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
-          <UIcon :name="card.icon" class="size-6" />
-        </div>
-        <div class="min-w-0">
-          <p class="text-xs font-semibold tracking-wide text-gray-500">
-            {{ card.label }}
-          </p>
-          <p class="mt-0.5 text-3xl font-bold text-gray-900">{{ card.value }}</p>
-        </div>
+          <ArrowLeftIcon class="size-4" />
+          Volver a compras
+        </NuxtLink>
+        <h1 class="text-2xl font-bold sm:text-3xl">Proveedores</h1>
+        <p class="text-sm text-muted-foreground">
+          Directorio de proveedores del vivero.
+        </p>
       </div>
     </div>
 
-    <!-- Barra de herramientas -->
-    <div
-      class="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm"
-    >
-      <UInput
-        v-model="searchInput"
-        icon="i-lucide-search"
-        placeholder="Buscar proveedor por nombre, RUC o correo..."
-        class="min-w-48 flex-1"
-        aria-label="Buscar proveedor"
-      />
+    <!-- Métricas -->
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Card>
+        <CardContent class="flex items-center gap-4 p-4">
+          <div
+            class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-teal-700"
+          >
+            <TruckIcon class="size-6" />
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs font-semibold tracking-wide text-muted-foreground">
+              TOTAL DE PROVEEDORES
+            </p>
+            <p class="mt-0.5 text-2xl font-bold">{{ store.stats.total }}</p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
 
+    <!-- Barra de herramientas -->
+    <Card>
+      <CardContent class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <div class="relative flex-1">
+          <SearchIcon
+            class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            v-model="searchInput"
+            placeholder="Buscar proveedor por nombre, RUC o correo..."
+            class="pl-9"
+            aria-label="Buscar proveedor"
+          />
+        </div>
+        <Button @click="openCreate">
+          <PlusIcon />
+          Nuevo proveedor
+        </Button>
+      </CardContent>
+    </Card>
+
     <!-- Tabla -->
-    <div class="overflow-hidden rounded-2xl bg-white shadow-sm">
+    <Card class="overflow-hidden py-0">
       <div class="overflow-x-auto">
-        <table class="w-full text-left">
-          <thead class="border-b border-gray-200 bg-gray-50">
-            <tr class="text-sm font-semibold text-gray-700">
-              <th class="px-6 py-4">PROVEEDOR</th>
-              <th class="px-6 py-4">RUC</th>
-              <th class="px-6 py-4">TELÉFONO</th>
-              <th class="px-6 py-4">CORREO</th>
-              <th class="px-6 py-4">ESTADO</th>
-              <th class="px-6 py-4 text-right">ACCIONES</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100">
-            <tr v-if="pending">
-              <td colspan="6" class="px-6 py-10 text-center text-gray-400">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Proveedor</TableHead>
+              <TableHead>RUC</TableHead>
+              <TableHead class="hidden sm:table-cell">Teléfono</TableHead>
+              <TableHead class="hidden md:table-cell">Correo</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead class="text-right">Acciones</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-if="store.loading">
+              <TableCell colspan="6" class="py-10 text-center text-muted-foreground">
                 Cargando proveedores...
-              </td>
-            </tr>
-            <tr v-else-if="data.items.length === 0">
-              <td colspan="6" class="px-6 py-10 text-center text-gray-400">
+              </TableCell>
+            </TableRow>
+            <TableRow v-else-if="store.items.length === 0">
+              <TableCell colspan="6" class="py-10 text-center text-muted-foreground">
                 No se encontraron proveedores.
-              </td>
-            </tr>
-            <tr
-              v-for="supplier in data.items"
-              v-else
-              :key="supplier.id"
-              class="text-sm text-gray-800 hover:bg-gray-50"
-            >
-              <td class="px-6 py-4">
-                <p class="font-medium text-gray-900">{{ supplier.name }}</p>
-                <p v-if="supplier.address" class="text-xs text-gray-400">
-                  {{ supplier.address }}
-                </p>
-              </td>
-              <td class="px-6 py-4 text-xs text-gray-600">
-                {{ supplier.ruc || "-" }}
-              </td>
-              <td class="px-6 py-4 text-xs text-gray-600">
-                {{ supplier.phoneNumber || "-" }}
-              </td>
-              <td class="px-6 py-4 text-xs text-gray-600">
-                {{ supplier.email || "-" }}
-              </td>
-              <td class="px-6 py-4">
-                <UBadge
-                  :color="supplier.isActive ? 'success' : 'neutral'"
-                  variant="subtle"
-                  class="rounded-md font-semibold text-xs"
+              </TableCell>
+            </TableRow>
+            <TableRow v-for="supplier in store.items" v-else :key="supplier.id">
+              <TableCell class="font-medium">
+                {{ supplier.name }}
+                <span
+                  v-if="supplier.address"
+                  class="mt-0.5 block text-xs text-muted-foreground"
                 >
+                  {{ supplier.address }}
+                </span>
+              </TableCell>
+              <TableCell class="text-muted-foreground">
+                {{ supplier.ruc || "—" }}
+              </TableCell>
+              <TableCell class="hidden sm:table-cell text-muted-foreground">
+                {{ supplier.phoneNumber || "—" }}
+              </TableCell>
+              <TableCell class="hidden md:table-cell text-muted-foreground">
+                {{ supplier.email || "—" }}
+              </TableCell>
+              <TableCell>
+                <Badge :variant="supplier.isActive ? 'default' : 'outline'">
                   {{ supplier.isActive ? "Activo" : "Inactivo" }}
-                </UBadge>
-              </td>
-              <td class="px-6 py-4">
+                </Badge>
+              </TableCell>
+              <TableCell class="text-right">
                 <div class="flex justify-end gap-1">
-                  <UButton
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label="Editar proveedor"
-                    icon="i-lucide-pencil"
-                    color="neutral"
-                    variant="ghost"
-                    size="sm"
                     @click="openEdit(supplier)"
-                  />
-                  <UButton
-                    aria-label="Eliminar proveedor"
-                    icon="i-lucide-trash-2"
-                    color="error"
+                  >
+                    <PencilIcon />
+                  </Button>
+                  <Button
                     variant="ghost"
-                    size="sm"
+                    size="icon-sm"
+                    aria-label="Eliminar proveedor"
+                    class="text-destructive"
                     @click="askDelete(supplier)"
-                  />
+                  >
+                    <Trash2Icon />
+                  </Button>
                 </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
 
       <!-- Paginación -->
       <div
-        v-if="data.total > limit"
-        class="flex justify-end border-t border-gray-100 px-6 py-3"
+        v-if="store.total > limit"
+        class="flex items-center justify-between border-t px-4 py-3 text-sm"
       >
-        <LazyUPagination
-          v-model:page="page"
-          :total="data.total"
-          :items-per-page="limit"
-        />
+        <span class="text-muted-foreground">
+          Página {{ page }} de {{ totalPages }} · {{ store.total }} proveedores
+        </span>
+        <div class="flex gap-2">
+          <Button variant="outline" size="sm" :disabled="page <= 1" @click="page--">
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="page >= totalPages"
+            @click="page++"
+          >
+            Siguiente
+          </Button>
+        </div>
       </div>
-    </div>
+    </Card>
 
     <!-- Modal crear/editar -->
     <SupplierFormModal
@@ -283,28 +277,19 @@ const confirmDelete = async () => {
     />
 
     <!-- Confirmación de borrado -->
-    <UModal v-model:open="deleteOpen" title="Eliminar proveedor">
-      <template #body>
-        <p class="text-gray-600">
-          ¿Seguro que deseas eliminar a
-          <span class="font-semibold">{{ supplierToDelete?.name }}</span
-          >? El registro será eliminado de forma lógica.
-        </p>
-        <div class="flex justify-end gap-2 pt-4">
-          <UButton
-            color="neutral"
-            variant="outline"
-            label="Cancelar"
-            @click="deleteOpen = false"
-          />
-          <UButton
-            color="error"
-            label="Eliminar"
-            :loading="deleting"
-            @click="confirmDelete"
-          />
-        </div>
-      </template>
-    </UModal>
+    <CommonConfirmDialog
+      v-model:open="deleteOpen"
+      title="Eliminar proveedor"
+      confirm-label="Eliminar"
+      :loading="deleting"
+      @confirm="confirmDelete"
+    >
+      <p class="text-sm text-muted-foreground">
+        ¿Seguro que deseas eliminar a
+        <span class="font-semibold text-foreground">{{
+          supplierToDelete?.name
+        }}</span>? El registro se eliminará de forma lógica.
+      </p>
+    </CommonConfirmDialog>
   </div>
 </template>

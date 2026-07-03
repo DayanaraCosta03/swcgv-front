@@ -1,37 +1,11 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;800&display=swap');
 
 @import "tailwindcss";
-@import "@nuxt/ui";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * Tokens de @nuxt/ui (convive con shadcn-vue durante F3-F7; se retira en F8.1).
- * primary/secondary alineados al verde del Figma para que las vistas viejas
- * aún no migradas se vean coherentes durante la transición.
- */
 :root {
-  --ui-primary: #2E6B3F;
-  --ui-secondary: #5F8F4D;
-  --ui-success: var(--ui-color-success-500);
-  --ui-info: var(--ui-color-info-500);
-  --ui-warning: var(--ui-color-warning-500);
-  --ui-error: var(--ui-color-error-500);
-
-  --ui-text-dimmed: var(--ui-color-neutral-400);
-  --ui-text-muted: var(--ui-color-neutral-500);
-  --ui-text-toned: var(--ui-color-neutral-600);
-  --ui-text: var(--ui-color-neutral-700);
-  --ui-text-highlighted: var(--ui-color-neutral-900);
-  --ui-text-inverted: white;
-
-  --ui-bg: white;
-  --ui-bg-muted: var(--ui-color-neutral-50);
-  --ui-bg-elevated: var(--ui-color-neutral-100);
-  --ui-bg-accented: var(--ui-color-neutral-200);
-  --ui-bg-inverted: var(--ui-color-neutral-900);
-
   /* ---- Design system (tokens del Figma: theme.css) ---- */
   --font-size: 16px;
   --font-weight-medium: 500;

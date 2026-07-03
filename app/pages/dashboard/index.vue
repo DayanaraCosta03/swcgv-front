@@ -336,7 +336,7 @@ watchEffect(() => {
                   <p class="truncate text-sm font-medium">{{ p.name }}</p>
                   <p class="text-xs text-muted-foreground">{{ p.category }}</p>
                 </div>
-                <span class="shrink-0 text-sm font-bold text-orange-600">
+                <span class="shrink-0 text-sm font-bold text-orange-700 dark:text-orange-400">
                   {{ p.status === "SIN_STOCK" ? "Sin stock" : `${p.stock} u.` }}
                 </span>
               </li>

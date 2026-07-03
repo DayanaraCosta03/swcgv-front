@@ -66,7 +66,7 @@ const isActive = (to: string) =>
       <h2 class="font-brand text-xl font-bold tracking-wider text-[#A8C5A0]">
         LA HUERTA
       </h2>
-      <p class="mt-1 text-xs uppercase tracking-widest opacity-40">
+      <p class="mt-1 text-xs uppercase tracking-widest opacity-70">
         Sistema Integral
       </p>
     </div>
@@ -103,7 +103,7 @@ const isActive = (to: string) =>
           <p class="truncate text-sm font-semibold">
             {{ auth.user?.name ?? "Usuario" }}
           </p>
-          <p class="truncate text-xs opacity-40">
+          <p class="truncate text-xs opacity-70">
             {{ auth.user?.email ?? "" }}
           </p>
         </div>

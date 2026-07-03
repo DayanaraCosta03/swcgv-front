@@ -6,6 +6,7 @@ import {
   PlusIcon,
   SearchIcon,
   ShoppingBagIcon,
+  TruckIcon,
 } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -131,9 +132,18 @@ function toPdf() {
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-bold sm:text-3xl">Historial de Compras</h1>
-      <p class="text-sm text-muted-foreground">Registro de compras a proveedores.</p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold sm:text-3xl">Historial de Compras</h1>
+        <p class="text-sm text-muted-foreground">Registro de compras a proveedores.</p>
+      </div>
+      <NuxtLink
+        to="/proveedores"
+        class="inline-flex items-center gap-1.5 rounded-md border bg-card px-3 py-2 text-sm font-medium hover:bg-accent"
+      >
+        <TruckIcon class="size-4" />
+        Gestionar proveedores
+      </NuxtLink>
     </div>
 
     <!-- Métricas -->
