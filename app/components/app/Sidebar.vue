@@ -54,12 +54,12 @@ const isActive = (to: string) =>
     <!-- Brand -->
     <div class="flex flex-col items-center border-b border-white/10 px-5 pb-5 pt-6">
       <div
-        class="mb-3 flex size-20 items-center justify-center overflow-hidden rounded-full border-2 border-white/30 bg-white shadow-md"
+        class="mb-3 flex size-24 items-center justify-center overflow-hidden rounded-full border-2 border-white/30 bg-white shadow-md"
       >
         <img
           src="/images/logo-vivero.png"
           alt="Logo Vivero La Huerta"
-          class="size-full object-contain p-1"
+          class="size-full scale-125 object-contain"
         >
       </div>
       <h1 class="font-brand text-lg font-extrabold tracking-wide">VIVERO</h1>
