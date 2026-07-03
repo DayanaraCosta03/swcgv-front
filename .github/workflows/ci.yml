@@ -42,6 +42,21 @@ jobs:
     # El back vive en otro repo (swcgv-back), así que se clona aparte y se
     # arranca con seeds (admin + seller + productos) antes de correr los tests.
     runs-on: ubuntu-latest
+    # Env del back a nivel de job: lo necesitan tanto el seed/build como el step
+    # de E2E que arranca `node dist/main` (los procesos en background NO
+    # sobreviven entre steps, así que back y front se arrancan en el step de E2E).
+    env:
+      MAIN_DATABASE_HOST: localhost
+      MAIN_DATABASE_PORT: "5432"
+      MAIN_DATABASE_USERNAME: postgres
+      MAIN_DATABASE_PASSWORD: password
+      MAIN_DATABASE_NAME: swgcv
+      MAIN_DATABASE_SYNCHRONIZE: "true"
+      MAIN_DATABASE_SSL: "false"
+      MAIN_DATABASE_TIMEZONE: "+00:00"
+      COOKIE_KEY: ci_cookie_key_change_me
+      JWT_ACCESS_TOKEN_SECRET: ci_jwt_access_token_secret_change_me
+      CORS_ORIGINS: http://localhost:3000
     services:
       postgres:
         image: postgres:16-alpine
@@ -70,50 +85,37 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Back — instalar, sembrar y arrancar
+      - name: Back — instalar, sembrar y build
         working-directory: swcgv-back
-        env:
-          MAIN_DATABASE_HOST: localhost
-          MAIN_DATABASE_PORT: "5432"
-          MAIN_DATABASE_USERNAME: postgres
-          MAIN_DATABASE_PASSWORD: password
-          MAIN_DATABASE_NAME: swgcv
-          MAIN_DATABASE_SYNCHRONIZE: "true"
-          MAIN_DATABASE_SSL: "false"
-          MAIN_DATABASE_TIMEZONE: "+00:00"
-          COOKIE_KEY: ci_cookie_key_change_me
-          JWT_ACCESS_TOKEN_SECRET: ci_jwt_access_token_secret_change_me
-          CORS_ORIGINS: http://localhost:3000
-          PORT: "8000"
         run: |
           npm ci
           npm run seed
           npm run build
-          node dist/main &
-          for i in $(seq 1 30); do
-            curl -sf -o /dev/null http://localhost:8000/api/settings && break || true
-            # 401 también significa "arriba" (endpoint protegido)
-            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/settings)" != "000" ] && break
-            sleep 2
-          done
 
-      - name: Front — build de producción y correr E2E
+      - name: Front — instalar navegadores y build
         working-directory: swcgv-front
-        env:
-          # El servidor Nitro de producción sirve páginas precompiladas (el dev
-          # server de Nuxt compila cada ruta on-demand y satura los timeouts del
-          # E2E en CI con caché fría).
-          PORT: "3000"
         run: |
           npm ci
           npx playwright install --with-deps chromium
           npm run build
-          node .output/server/index.mjs &
+
+      - name: E2E — arrancar back + front y correr Playwright
+        env:
+          PORT: "8000" # el back lee PORT; el front se fuerza a 3000 abajo
+        run: |
+          # Ambos servidores en ESTE step (los background no cruzan steps).
+          # Servidor Nitro de producción del front: páginas precompiladas, sin
+          # la compilación on-demand del dev server que satura los timeouts.
+          (cd swcgv-back && PORT=8000 node dist/main &)
+          (cd swcgv-front && PORT=3000 node .output/server/index.mjs &)
           for i in $(seq 1 60); do
-            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/)" != "000" ] && break
+            b=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/api/settings)
+            f=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/)
+            echo "wait back=$b front=$f"
+            [ "$b" != "000" ] && [ "$f" != "000" ] && break
             sleep 2
           done
-          npm run test:e2e
+          cd swcgv-front && npm run test:e2e
 
       - name: Subir reporte de Playwright
         if: ${{ !cancelled() }}
