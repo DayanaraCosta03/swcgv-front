@@ -231,6 +231,11 @@ const shortcuts = [
                 @click="addToCart(product)"
                 @mouseenter="highlighted = index"
               >
+                <CommonProductImage
+                  :src="product.imageUrl"
+                  :alt="product.name"
+                  class="mb-2 aspect-square w-full rounded-md"
+                />
                 <div class="mb-2 flex items-start justify-between gap-1">
                   <Badge variant="outline" class="max-w-[70%] truncate">
                     {{ product.category?.name ?? "—" }}

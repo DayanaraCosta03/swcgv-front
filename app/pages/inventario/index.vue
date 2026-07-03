@@ -308,10 +308,19 @@ const confirmDelete = async () => {
             </TableRow>
             <TableRow v-for="product in store.items" v-else :key="product.id">
               <TableCell class="font-medium">
-                {{ product.name }}
-                <span class="mt-0.5 block text-xs text-muted-foreground sm:hidden">
-                  {{ product.category?.name ?? "—" }}
-                </span>
+                <div class="flex items-center gap-3">
+                  <CommonProductImage
+                    :src="product.imageUrl"
+                    :alt="product.name"
+                    class="size-10 shrink-0 rounded-md border"
+                  />
+                  <div class="min-w-0">
+                    {{ product.name }}
+                    <span class="mt-0.5 block text-xs text-muted-foreground sm:hidden">
+                      {{ product.category?.name ?? "—" }}
+                    </span>
+                  </div>
+                </div>
               </TableCell>
               <TableCell class="hidden sm:table-cell">
                 <Badge variant="outline">{{ product.category?.name ?? "—" }}</Badge>
