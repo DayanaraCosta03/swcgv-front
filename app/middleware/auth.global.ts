@@ -6,8 +6,8 @@ export default defineNuxtRouteMiddleware((to) => {
     return navigateTo("/");
   }
 
-  // If token exists and the target route is login (/), redirect to /inventario
+  // If token exists and the target route is login (/), redirect to /dashboard
   if (token.value && to.path === "/") {
-    return navigateTo("/inventario");
+    return navigateTo("/dashboard");
   }
 });

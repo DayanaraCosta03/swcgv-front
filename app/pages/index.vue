@@ -32,7 +32,7 @@ async function onSubmit() {
   try {
     await auth.login(email.value, password.value);
     await config.load();
-    await router.push("/inventario");
+    await router.push("/dashboard");
   } catch {
     error.value = "Credenciales inválidas. Verifica e intenta de nuevo.";
   } finally {

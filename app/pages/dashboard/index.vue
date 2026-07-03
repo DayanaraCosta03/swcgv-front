@@ -1,279 +1,376 @@
 <script setup lang="ts">
 import {
-  ArcElement,
-  BarElement,
-  CategoryScale,
-  Chart as ChartJS,
-  Legend,
-  LinearScale,
-  Title,
-  Tooltip,
-} from "chart.js";
-import { Bar, Pie } from "vue-chartjs";
-import type { DashboardData } from "~/types/report";
-import { PAYMENT_METHOD_LABELS } from "~/types/sale";
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  DollarSignIcon,
+  DownloadIcon,
+  FileSpreadsheetIcon,
+  PackageIcon,
+  ReceiptIcon,
+  RotateCwIcon,
+  ShoppingCartIcon,
+  TrendingUpIcon,
+  WalletIcon,
+} from "@lucide/vue";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import DashboardStatCard from "@/components/dashboard/DashboardStatCard.vue";
+import DashboardCharts from "@/components/dashboard/DashboardCharts.vue";
 import { API_URL } from "~/constants/api";
+import type { DashboardData } from "~/types/report";
+import { PAYMENT_METHOD_LABELS, type Sale } from "~/types/sale";
 
 definePageMeta({ layout: "private" });
 
-ChartJS.register(
-  CategoryScale,
-  LinearScale,
-  BarElement,
-  ArcElement,
-  Title,
-  Tooltip,
-  Legend,
-);
+const auth = useAuthStore();
+const cash = useCashRegisterStore();
+const sales = useSalesStore();
+const toast = useToast();
+const { exportTablePdf } = usePdf();
+const { exportTableExcel } = useExcel();
+const token = useCookie<string | null>("auth_token");
 
-const token = useCookie("auth_token");
-const headers = computed(() => ({
-  Authorization: token.value ? `Bearer ${token.value}` : "",
-}));
-
-const { data, pending } = await useFetch<DashboardData>(
-  `${API_URL}/reports/dashboard`,
-  {
-    headers,
-    default: () => ({
-      sales: {
-        count: 0,
-        revenue: 0,
-        todayCount: 0,
-        todayRevenue: 0,
-        monthCount: 0,
-        monthRevenue: 0,
-      },
-      inventory: { total: 0, inStock: 0, lowStock: 0, outOfStock: 0 },
-      clients: { total: 0 },
-      salesByMonth: [],
-      salesByPaymentMethod: [],
-      topProducts: [],
-      lowStockProducts: [],
-    }),
-  },
-);
-
+const isAdmin = computed(() => auth.isAdmin);
 const soles = (value: number) => `S/ ${Number(value).toFixed(2)}`;
 
-const kpis = computed(() => [
-  {
-    label: "INGRESOS TOTALES",
-    value: soles(data.value.sales.revenue),
-    icon: "i-lucide-dollar-sign",
-    iconWrap: "bg-green-100 text-green-700",
-  },
-  {
-    label: "VENTAS DEL MES",
-    value: String(data.value.sales.monthCount),
-    sub: soles(data.value.sales.monthRevenue),
-    icon: "i-lucide-trending-up",
-    iconWrap: "bg-blue-100 text-blue-700",
-  },
-  {
-    label: "VENTAS DE HOY",
-    value: String(data.value.sales.todayCount),
-    sub: soles(data.value.sales.todayRevenue),
-    icon: "i-lucide-shopping-cart",
-    iconWrap: "bg-cyan-100 text-cyan-700",
-  },
-  {
-    label: "CLIENTES",
-    value: String(data.value.clients.total),
-    icon: "i-lucide-users",
-    iconWrap: "bg-purple-100 text-purple-700",
-  },
-  {
-    label: "ALERTAS DE STOCK",
-    value: String(data.value.inventory.lowStock + data.value.inventory.outOfStock),
-    sub: `${data.value.inventory.outOfStock} sin stock`,
-    icon: "i-lucide-triangle-alert",
-    iconWrap: "bg-amber-100 text-amber-700",
-  },
-]);
+const report = ref<DashboardData | null>(null);
+const recentSales = ref<Sale[]>([]);
+const loading = ref(true);
+const error = ref(false);
 
-// --- Datos de los gráficos ---
-const monthChart = computed(() => ({
-  labels: data.value.salesByMonth.map((m) => m.month),
-  datasets: [
+async function load() {
+  loading.value = true;
+  error.value = false;
+  try {
+    const [rep, list] = await Promise.all([
+      $fetch<DashboardData>(`${API_URL}/reports/dashboard`, {
+        headers: token.value ? { Authorization: `Bearer ${token.value}` } : {},
+      }),
+      sales.fetchAll({ order: "DESC", limit: 1000 }),
+    ]);
+    report.value = rep;
+    recentSales.value = list.items;
+  } catch {
+    error.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(() => {
+  load();
+  cash.fetchCurrent(); // banner de caja cerrada (no bloquea el dashboard)
+});
+
+// --- KPIs ---
+const kpis = computed(() => {
+  const r = report.value;
+  if (!r) return [];
+  return [
     {
-      label: "Ingresos (S/)",
-      data: data.value.salesByMonth.map((m) => m.revenue),
-      backgroundColor: "#274025",
-      borderRadius: 6,
+      label: "Ventas del día",
+      value: isAdmin.value ? soles(r.sales.todayRevenue) : String(r.sales.todayCount),
+      sub: isAdmin.value ? `${r.sales.todayCount} transacciones` : "transacciones de hoy",
+      icon: DollarSignIcon,
+      iconClass: "text-primary",
     },
-  ],
-}));
-
-const paymentChart = computed(() => ({
-  labels: data.value.salesByPaymentMethod.map(
-    (p) => PAYMENT_METHOD_LABELS[p.method] ?? p.method,
-  ),
-  datasets: [
     {
-      data: data.value.salesByPaymentMethod.map((p) => p.revenue),
-      backgroundColor: ["#274025", "#6b9e5e", "#c2a83e", "#8a8a8a"],
+      label: "Productos",
+      value: String(r.inventory.total),
+      sub: "en inventario",
+      icon: PackageIcon,
+      iconClass: "text-blue-600",
     },
-  ],
-}));
-
-const topProductsChart = computed(() => ({
-  labels: data.value.topProducts.map((p) => p.name),
-  datasets: [
     {
-      label: "Unidades vendidas",
-      data: data.value.topProducts.map((p) => p.quantity),
-      backgroundColor: "#6b9e5e",
-      borderRadius: 6,
+      label: "Stock bajo",
+      value: String(r.inventory.lowStock),
+      sub: "requieren reabasto",
+      icon: AlertTriangleIcon,
+      iconClass: "text-orange-600",
     },
-  ],
-}));
+    {
+      label: "Total ventas",
+      value: String(r.sales.count),
+      sub: "ventas históricas",
+      icon: TrendingUpIcon,
+      iconClass: "text-purple-600",
+    },
+  ];
+});
 
-const chartOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-};
+// --- Serie de 7 días (calculada del historial de ventas, en fecha local) ---
+const localKey = (d: Date) => d.toLocaleDateString("en-CA");
+const sevenDay = computed(() => {
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (6 - i));
+    return d;
+  });
+  const totals = new Map<string, number>();
+  for (const s of recentSales.value) {
+    const k = localKey(new Date(s.saleDate));
+    totals.set(k, (totals.get(k) ?? 0) + Number(s.totalAmount));
+  }
+  return {
+    labels: days.map((d) => d.toLocaleDateString("es-PE", { weekday: "short" })),
+    values: days.map((d) => totals.get(localKey(d)) ?? 0),
+  };
+});
 
-const horizontalOptions = {
-  ...chartOptions,
-  indexAxis: "y" as const,
-};
+const recentFive = computed(() => recentSales.value.slice(0, 5));
 
-const pieOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { position: "bottom" as const } },
-};
+const dateTime = (value: string) =>
+  new Date(value).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" });
+
+// --- Export (solo admin) ---
+const summaryRows = computed(() => {
+  const r = report.value;
+  if (!r) return [];
+  return [
+    { Indicador: "Ingresos totales", Valor: soles(r.sales.revenue) },
+    { Indicador: "Ventas del mes", Valor: `${r.sales.monthCount} (${soles(r.sales.monthRevenue)})` },
+    { Indicador: "Ventas de hoy", Valor: `${r.sales.todayCount} (${soles(r.sales.todayRevenue)})` },
+    { Indicador: "Ventas históricas", Valor: String(r.sales.count) },
+    { Indicador: "Productos en inventario", Valor: String(r.inventory.total) },
+    { Indicador: "Stock bajo", Valor: String(r.inventory.lowStock) },
+    { Indicador: "Sin stock", Valor: String(r.inventory.outOfStock) },
+    ...r.salesByPaymentMethod.map((p) => ({
+      Indicador: `Ingresos ${PAYMENT_METHOD_LABELS[p.method] ?? p.method}`,
+      Valor: soles(p.revenue),
+    })),
+  ];
+});
+
+function exportExcel() {
+  if (summaryRows.value.length === 0) return;
+  exportTableExcel("resumen-dashboard.xlsx", summaryRows.value, "Resumen");
+}
+function exportPdf() {
+  if (summaryRows.value.length === 0) return;
+  exportTablePdf(
+    "Resumen del dashboard",
+    ["Indicador", "Valor"],
+    summaryRows.value.map((r) => [r.Indicador, r.Valor]),
+    "resumen-dashboard.pdf",
+  );
+}
+
+watchEffect(() => {
+  if (error.value) toast.add({ title: "No se pudo cargar el dashboard", color: "error" });
+});
 </script>
 
 <template>
   <div class="space-y-6">
-    <div class="rounded-2xl bg-white px-6 py-7 shadow-sm">
-      <h1 class="text-2xl font-semibold text-gray-900">DASHBOARD</h1>
-      <p class="text-sm text-gray-500">Resumen general del Vivero La Huerta</p>
-    </div>
-
-    <!-- Tarjetas KPI -->
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-      <div
-        v-for="kpi in kpis"
-        :key="kpi.label"
-        class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
-      >
-        <div class="flex items-start gap-3">
-          <div
-            :class="[
-              'flex size-11 shrink-0 items-center justify-center rounded-xl',
-              kpi.iconWrap,
-            ]"
-          >
-            <UIcon :name="kpi.icon" class="size-5" />
-          </div>
-          <div class="min-w-0">
-            <p class="text-xs font-semibold tracking-wide text-gray-500">
-              {{ kpi.label }}
-            </p>
-            <p class="mt-0.5 text-2xl font-bold text-gray-900">{{ kpi.value }}</p>
-            <p v-if="kpi.sub" class="text-xs text-gray-400">{{ kpi.sub }}</p>
-          </div>
-        </div>
+    <!-- Encabezado -->
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold sm:text-3xl">¡Bienvenido de vuelta!</h1>
+        <p class="text-sm text-muted-foreground">
+          Aquí está el resumen de tu vivero hoy.
+        </p>
+      </div>
+      <div v-if="isAdmin && report" class="flex gap-2">
+        <Button variant="outline" @click="exportExcel">
+          <FileSpreadsheetIcon class="mr-2 size-4" />
+          Excel
+        </Button>
+        <Button variant="outline" @click="exportPdf">
+          <DownloadIcon class="mr-2 size-4" />
+          PDF
+        </Button>
       </div>
     </div>
 
-    <div v-if="pending" class="rounded-2xl bg-white p-10 text-center text-gray-400 shadow-sm">
-      Cargando indicadores...
-    </div>
+    <!-- Banner: caja cerrada -->
+    <Card v-if="!cash.loading && !cash.isOpen" class="border-destructive/30 bg-destructive/5">
+      <CardContent class="flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
+        <div class="flex items-center gap-3">
+          <WalletIcon class="size-6 shrink-0 text-destructive" />
+          <div>
+            <p class="font-semibold text-destructive">Caja cerrada</p>
+            <p class="text-sm text-muted-foreground">
+              Debes abrir la caja para comenzar a registrar ventas.
+            </p>
+          </div>
+        </div>
+        <Button class="shrink-0" @click="navigateTo('/caja')">Abrir caja</Button>
+      </CardContent>
+    </Card>
 
-    <template v-else>
-      <!-- Gráficos -->
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div class="rounded-2xl bg-white p-5 shadow-sm lg:col-span-2">
-          <h2 class="mb-4 text-sm font-semibold text-gray-700">
-            INGRESOS POR MES
-          </h2>
-          <div class="h-64">
-            <ClientOnly>
-              <Bar :data="monthChart" :options="chartOptions" />
-            </ClientOnly>
-          </div>
-        </div>
-        <div class="rounded-2xl bg-white p-5 shadow-sm">
-          <h2 class="mb-4 text-sm font-semibold text-gray-700">
-            VENTAS POR MÉTODO DE PAGO
-          </h2>
-          <div class="h-64">
-            <ClientOnly>
-              <Pie
-                v-if="data.salesByPaymentMethod.length"
-                :data="paymentChart"
-                :options="pieOptions"
-              />
-              <p v-else class="pt-20 text-center text-sm text-gray-400">
-                Sin datos
-              </p>
-            </ClientOnly>
-          </div>
-        </div>
+    <!-- Error -->
+    <Card v-if="error" class="border-destructive/30">
+      <CardContent class="flex flex-col items-center gap-3 p-8 text-center">
+        <p class="text-sm text-muted-foreground">
+          No se pudieron cargar los indicadores.
+        </p>
+        <Button variant="outline" @click="load">
+          <RotateCwIcon class="mr-2 size-4" />
+          Reintentar
+        </Button>
+      </CardContent>
+    </Card>
+
+    <!-- Skeleton de carga -->
+    <template v-else-if="loading">
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div v-for="i in 4" :key="i" class="h-24 animate-pulse rounded-xl border bg-muted/40" />
+      </div>
+      <div class="h-64 animate-pulse rounded-xl border bg-muted/40" />
+    </template>
+
+    <!-- Contenido -->
+    <template v-else-if="report">
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <DashboardStatCard
+          v-for="kpi in kpis"
+          :key="kpi.label"
+          :label="kpi.label"
+          :value="kpi.value"
+          :sub="kpi.sub"
+          :icon="kpi.icon"
+          :icon-class="kpi.iconClass"
+        />
       </div>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <!-- Top productos -->
-        <div class="rounded-2xl bg-white p-5 shadow-sm">
-          <h2 class="mb-4 text-sm font-semibold text-gray-700">
-            PRODUCTOS MÁS VENDIDOS
-          </h2>
-          <div class="h-64">
-            <ClientOnly>
-              <Bar
-                v-if="data.topProducts.length"
-                :data="topProductsChart"
-                :options="horizontalOptions"
-              />
-              <p v-else class="pt-20 text-center text-sm text-gray-400">
-                Aún no hay ventas
-              </p>
-            </ClientOnly>
-          </div>
-        </div>
-
-        <!-- Alertas de stock -->
-        <div class="rounded-2xl bg-white p-5 shadow-sm">
-          <h2 class="mb-4 text-sm font-semibold text-gray-700">
-            ALERTAS DE STOCK
-          </h2>
-          <div class="max-h-64 overflow-y-auto">
-            <p
-              v-if="data.lowStockProducts.length === 0"
-              class="pt-16 text-center text-sm text-gray-400"
-            >
-              Todo el inventario está en buen nivel.
-            </p>
-            <ul v-else class="divide-y divide-gray-100">
-              <li
-                v-for="p in data.lowStockProducts"
-                :key="p.id"
-                class="flex items-center justify-between py-2"
-              >
-                <div>
-                  <p class="text-sm font-medium text-gray-800">{{ p.name }}</p>
-                  <p class="text-xs text-gray-400">{{ p.category }}</p>
+      <!-- Acciones rápidas -->
+      <div class="grid gap-4 sm:grid-cols-2">
+        <NuxtLink to="/pos" class="outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl">
+          <Card class="border-primary/30 bg-primary/5 transition-shadow hover:shadow-md">
+            <CardContent class="flex items-center justify-between p-5">
+              <div class="flex items-center gap-3">
+                <div class="flex size-11 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  <ShoppingCartIcon class="size-5" />
                 </div>
-                <span
-                  class="rounded-full px-3 py-1 text-xs font-semibold"
-                  :class="
-                    p.status === 'SIN_STOCK'
-                      ? 'bg-red-100 text-red-700'
-                      : 'bg-amber-100 text-amber-700'
-                  "
-                >
+                <div>
+                  <p class="font-bold">Registrar nueva venta</p>
+                  <p class="text-xs text-muted-foreground">Acceso rápido al punto de venta</p>
+                </div>
+              </div>
+              <ArrowRightIcon class="size-5 text-primary" />
+            </CardContent>
+          </Card>
+        </NuxtLink>
+        <NuxtLink to="/historial-ventas" class="outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl">
+          <Card class="transition-shadow hover:shadow-md">
+            <CardContent class="flex items-center justify-between p-5">
+              <div class="flex items-center gap-3">
+                <div class="flex size-11 items-center justify-center rounded-lg bg-blue-600 text-white">
+                  <TrendingUpIcon class="size-5" />
+                </div>
+                <div>
+                  <p class="font-bold">Ver todas las ventas</p>
+                  <p class="text-xs text-muted-foreground">Historial completo de transacciones</p>
+                </div>
+              </div>
+              <ArrowRightIcon class="size-5 text-blue-600" />
+            </CardContent>
+          </Card>
+        </NuxtLink>
+      </div>
+
+      <!-- Gráficos financieros (solo admin) -->
+      <DashboardCharts
+        v-if="isAdmin"
+        :seven-day="sevenDay"
+        :payments="report.salesByPaymentMethod"
+      />
+
+      <!-- Top productos + Alertas de inventario -->
+      <div class="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-base sm:text-lg">Productos más vendidos</CardTitle>
+            <CardDescription>Top 5 por cantidad.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p v-if="report.topProducts.length === 0" class="py-8 text-center text-sm text-muted-foreground">
+              No hay ventas registradas aún.
+            </p>
+            <ul v-else class="space-y-3">
+              <li
+                v-for="(p, index) in report.topProducts"
+                :key="p.id"
+                class="flex items-center justify-between gap-3"
+              >
+                <div class="flex min-w-0 items-center gap-3">
+                  <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                    {{ index + 1 }}
+                  </span>
+                  <p class="truncate text-sm font-medium">{{ p.name }}</p>
+                </div>
+                <span class="shrink-0 text-sm text-muted-foreground">{{ p.quantity }} unid.</span>
+              </li>
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-base sm:text-lg">Alertas de inventario</CardTitle>
+            <CardDescription>Productos con stock bajo.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p v-if="report.lowStockProducts.length === 0" class="py-8 text-center text-sm text-muted-foreground">
+              ✅ Todos los productos tienen stock adecuado.
+            </p>
+            <ul v-else class="space-y-2">
+              <li
+                v-for="p in report.lowStockProducts.slice(0, 5)"
+                :key="p.id"
+                class="flex items-center justify-between gap-2 rounded-lg border border-orange-200 bg-orange-50 p-3 dark:border-orange-900 dark:bg-orange-950/30"
+              >
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium">{{ p.name }}</p>
+                  <p class="text-xs text-muted-foreground">{{ p.category }}</p>
+                </div>
+                <span class="shrink-0 text-sm font-bold text-orange-600">
                   {{ p.status === "SIN_STOCK" ? "Sin stock" : `${p.stock} u.` }}
                 </span>
               </li>
             </ul>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
+
+      <!-- Últimas ventas -->
+      <Card>
+        <CardHeader>
+          <CardTitle class="flex items-center gap-2 text-base sm:text-lg">
+            <ReceiptIcon class="size-5" />
+            Últimas ventas
+          </CardTitle>
+          <CardDescription>Transacciones más recientes.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p v-if="recentFive.length === 0" class="py-8 text-center text-sm text-muted-foreground">
+            No hay ventas registradas.
+          </p>
+          <ul v-else class="space-y-2">
+            <li
+              v-for="sale in recentFive"
+              :key="sale.id"
+              class="flex items-center justify-between gap-2 rounded-lg bg-muted/40 p-3"
+            >
+              <div class="min-w-0">
+                <p class="text-sm font-medium">Venta #{{ sale.id }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ dateTime(sale.saleDate) }} · {{ sale.client?.name ?? "Cliente varios" }}
+                </p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="text-sm font-bold text-primary">{{ soles(Number(sale.totalAmount)) }}</p>
+                <Badge variant="outline" class="text-xs">
+                  {{ PAYMENT_METHOD_LABELS[sale.paymentMethod] }}
+                </Badge>
+              </div>
+            </li>
+          </ul>
+        </CardContent>
+      </Card>
     </template>
   </div>
 </template>
