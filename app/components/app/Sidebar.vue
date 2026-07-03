@@ -8,7 +8,6 @@ import {
   Receipt,
   ShoppingBag,
   Settings,
-  Sprout,
   LogOut,
 } from "@lucide/vue";
 import type { UserRole } from "~/types/auth";
@@ -55,9 +54,13 @@ const isActive = (to: string) =>
     <!-- Brand -->
     <div class="flex flex-col items-center border-b border-white/10 px-5 pb-5 pt-6">
       <div
-        class="mb-3 flex size-20 items-center justify-center rounded-full border-2 border-white/20 bg-white/10"
+        class="mb-3 flex size-20 items-center justify-center overflow-hidden rounded-full border-2 border-white/30 bg-white shadow-md"
       >
-        <Sprout class="size-10 text-[#A8C5A0]" />
+        <img
+          src="/images/logo-vivero.png"
+          alt="Logo Vivero La Huerta"
+          class="size-full object-contain p-1"
+        >
       </div>
       <h1 class="font-brand text-lg font-extrabold tracking-wide">VIVERO</h1>
       <h2 class="font-brand text-xl font-bold tracking-wider text-[#A8C5A0]">
