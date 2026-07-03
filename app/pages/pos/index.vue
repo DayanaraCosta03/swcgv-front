@@ -25,7 +25,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { TicketData } from "@/components/pos/PosTicket.vue";
-import { API_URL } from "~/constants/api";
 import type { Product } from "~/types/product";
 
 definePageMeta({ layout: "private" });
@@ -33,26 +32,11 @@ definePageMeta({ layout: "private" });
 const products = useProductsStore();
 const cart = useCartStore();
 const config = useConfigStore();
+const cash = useCashRegisterStore();
 const toast = useToast();
-const token = useCookie<string | null>("auth_token");
 
 // --- Estado de caja (banner bloqueante) ---
-const cashLoading = ref(true);
-const cashOpen = ref(false);
-
-async function checkCash() {
-  cashLoading.value = true;
-  try {
-    const res = await $fetch(`${API_URL}/cash-register/current`, {
-      headers: token.value ? { Authorization: `Bearer ${token.value}` } : {},
-    });
-    cashOpen.value = Boolean(res);
-  } catch {
-    cashOpen.value = false;
-  } finally {
-    cashLoading.value = false;
-  }
-}
+// Store compartido con la pantalla Caja (F6.1): una sola fuente de verdad.
 
 // --- Catálogo ---
 const search = ref("");
@@ -114,7 +98,7 @@ const loadCatalog = () =>
   products.fetchAll({ sortBy: "name", order: "ASC", page: 1, limit: 1000 });
 
 onMounted(() => {
-  checkCash();
+  cash.fetchCurrent();
   loadCatalog();
   products.fetchCategories();
   config.load();
@@ -180,7 +164,7 @@ const shortcuts = [
     </div>
 
     <!-- Banner: caja cerrada -->
-    <Card v-if="!cashLoading && !cashOpen" class="border-destructive/30 bg-destructive/5">
+    <Card v-if="!cash.loading && !cash.isOpen" class="border-destructive/30 bg-destructive/5">
       <CardContent class="flex flex-col items-center gap-2 p-8 text-center">
         <div class="flex size-14 items-center justify-center rounded-full bg-destructive/10">
           <BanknoteIcon class="size-7 text-destructive" />
@@ -189,14 +173,14 @@ const shortcuts = [
         <p class="text-sm text-muted-foreground">
           Debes abrir la caja antes de registrar ventas.
         </p>
-        <Button variant="outline" disabled title="La pantalla de caja llega en F6.1" class="mt-2">
-          Abrir caja (próximamente)
+        <Button class="mt-2" @click="navigateTo('/caja')">
+          Abrir caja
         </Button>
       </CardContent>
     </Card>
 
     <!-- POS -->
-    <div v-else-if="!cashLoading" class="grid gap-6 lg:grid-cols-3">
+    <div v-else-if="!cash.loading" class="grid gap-6 lg:grid-cols-3">
       <!-- Catálogo -->
       <div class="lg:col-span-2">
         <Card>
