@@ -228,7 +228,7 @@ const shortcuts = [
               </Select>
             </div>
           </CardHeader>
-          <CardContent class="max-h-[58vh] overflow-y-auto">
+          <CardContent class="max-h-[58vh] overflow-y-auto p-3">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <button
                 v-for="(product, index) in filteredProducts"
