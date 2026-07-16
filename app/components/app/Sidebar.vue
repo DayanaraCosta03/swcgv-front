@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Component } from "vue";
 import {
   LayoutDashboard,
   Wallet,
@@ -9,6 +8,8 @@ import {
   ShoppingBag,
   Settings,
   LogOut,
+  Users,
+  Truck,
 } from "@lucide/vue";
 import type { UserRole } from "~/types/auth";
 
@@ -24,21 +25,70 @@ interface NavItem {
   roles: UserRole[];
 }
 
-// Ítems del sidebar del Figma (MainLayout). Filtrados por rol: el vendedor no
-// ve Historial de Compras ni Configuración (solo admin).
-const items: NavItem[] = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "seller"] },
-  { to: "/caja", label: "Caja", icon: Wallet, roles: ["admin", "seller"] },
-  { to: "/pos", label: "Punto de Venta", icon: ShoppingCart, roles: ["admin", "seller"] },
-  { to: "/inventario", label: "Inventario", icon: Package, roles: ["admin", "seller"] },
-  { to: "/historial-ventas", label: "Historial de Ventas", icon: Receipt, roles: ["admin", "seller"] },
-  { to: "/historial-compras", label: "Historial de Compras", icon: ShoppingBag, roles: ["admin"] },
-  { to: "/configuracion", label: "Configuración", icon: Settings, roles: ["admin"] },
+interface NavGroup {
+  label: string;
+  roles: UserRole[];
+  items: NavItem[];
+}
+
+// Ítems del sidebar del Figma (MainLayout) agrupados por sección.
+const groups: NavGroup[] = [
+  {
+    label: "Inicio",
+    roles: ["admin", "seller"],
+    items: [
+      { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "seller"] },
+    ],
+  },
+  {
+    label: "Operaciones",
+    roles: ["admin", "seller"],
+    items: [
+      { to: "/pos", label: "Punto de Venta", icon: ShoppingCart, roles: ["admin", "seller"] },
+      { to: "/caja", label: "Caja", icon: Wallet, roles: ["admin", "seller"] },
+    ],
+  },
+  {
+    label: "Inventario y Compras",
+    roles: ["admin", "seller"],
+    items: [
+      { to: "/inventario", label: "Inventario", icon: Package, roles: ["admin", "seller"] },
+      { to: "/historial-compras", label: "Historial de Compras", icon: ShoppingBag, roles: ["admin"] },
+    ],
+  },
+  {
+    label: "Historiales",
+    roles: ["admin", "seller"],
+    items: [
+      { to: "/historial-ventas", label: "Historial de Ventas", icon: Receipt, roles: ["admin", "seller"] },
+    ],
+  },
+  {
+    label: "Contactos",
+    roles: ["admin", "seller"],
+    items: [
+      { to: "/clientes", label: "Clientes", icon: Users, roles: ["admin", "seller"] },
+      { to: "/proveedores", label: "Proveedores", icon: Truck, roles: ["admin"] },
+    ],
+  },
+  {
+    label: "Sistema",
+    roles: ["admin"],
+    items: [
+      { to: "/configuracion", label: "Configuración", icon: Settings, roles: ["admin"] },
+    ],
+  },
 ];
 
-const visibleItems = computed(() => {
+const visibleGroups = computed(() => {
   const role = auth.user?.role;
-  return role ? items.filter((i) => i.roles.includes(role)) : [];
+  if (!role) return [];
+  return groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => i.roles.includes(role)),
+    }))
+    .filter((g) => g.items.length > 0 && g.roles.includes(role));
 });
 
 const initial = computed(() =>
@@ -57,7 +107,7 @@ const isActive = (to: string) =>
         class="mb-3 flex size-24 items-center justify-center overflow-hidden rounded-full border-2 border-white/30 bg-white shadow-md"
       >
         <img
-          src="/images/logo-vivero.png"
+          src="/images/logo-vivero.webp"
           alt="Logo Vivero La Huerta"
           class="size-full scale-125 object-contain"
         >
@@ -72,23 +122,30 @@ const isActive = (to: string) =>
     </div>
 
     <!-- Navegación -->
-    <nav class="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
-      <NuxtLink
-        v-for="item in visibleItems"
-        :key="item.to"
-        :to="item.to"
-        class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium outline-none transition-all focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-        :class="
-          isActive(item.to)
-            ? 'bg-sidebar-primary text-white shadow-sm'
-            : 'opacity-60 hover:bg-white/10 hover:opacity-100'
-        "
-        :aria-current="isActive(item.to) ? 'page' : undefined"
-        @click="$emit('navigate')"
-      >
-        <component :is="item.icon" class="size-[1.1rem] shrink-0" />
-        <span>{{ item.label }}</span>
-      </NuxtLink>
+    <nav class="flex-1 space-y-4 overflow-y-auto px-3 py-4" aria-label="Navegación principal">
+      <div v-for="group in visibleGroups" :key="group.label" class="space-y-1">
+        <h3 :id="'nav-group-' + group.label.toLowerCase().replace(/\s+/g, '-')" class="px-4 text-[10px] font-extrabold uppercase tracking-widest text-[#A8C5A0]/70">
+          {{ group.label }}
+        </h3>
+        <ul :aria-labelledby="'nav-group-' + group.label.toLowerCase().replace(/\s+/g, '-')" class="space-y-1">
+          <li v-for="item in group.items" :key="item.to">
+            <NuxtLink
+              :to="item.to"
+              class="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium outline-none transition-all focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              :class="
+                isActive(item.to)
+                  ? 'bg-sidebar-primary text-white shadow-sm'
+                  : 'opacity-60 hover:bg-white/10 hover:opacity-100'
+              "
+              :aria-current="isActive(item.to) ? 'page' : undefined"
+              @click="$emit('navigate')"
+            >
+              <component :is="item.icon" class="size-[1.1rem] shrink-0" aria-hidden="true" />
+              <span>{{ item.label }}</span>
+            </NuxtLink>
+          </li>
+        </ul>
+      </div>
     </nav>
 
     <!-- Footer: usuario + logout -->
