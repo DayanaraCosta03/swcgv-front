@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Sprout } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -47,16 +46,20 @@ async function onSubmit() {
       <!-- Brand -->
       <div class="mb-6 flex flex-col items-center">
         <div
-          class="mb-3 flex size-20 items-center justify-center rounded-full border-2 border-primary/20 bg-primary/10"
+          class="mb-3 flex size-24 items-center justify-center overflow-hidden rounded-full border-2 border-primary/20 bg-white shadow-md"
         >
-          <Sprout class="size-10 text-primary" />
+          <img
+            src="/images/logo-vivero.webp"
+            alt="Logo Vivero La Huerta"
+            class="size-full scale-125 object-contain"
+          >
         </div>
         <h1
           class="font-brand text-2xl font-extrabold tracking-wide text-foreground"
         >
           VIVERO LA HUERTA
         </h1>
-        <p class="text-sm text-muted-foreground">Sistema Integral de Gestión</p>
+        <p class="text-sm text-muted-foreground">SISTEMA INTEGRAL</p>
       </div>
 
       <!-- Card de login -->
