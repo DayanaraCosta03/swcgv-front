@@ -65,7 +65,15 @@ export const useSalesStore = defineStore("sales", () => {
     return $fetch<Sale>(`${API_URL}/sales/${id}`, { headers: authHeaders() });
   }
 
-  return { submitting, error, create, fetchAll, fetchOne };
+  /** Anular una venta y devolver el stock (`DELETE /sales/:id`). */
+  async function remove(id: number): Promise<{ id: number }> {
+    return $fetch<{ id: number }>(`${API_URL}/sales/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
+  }
+
+  return { submitting, error, create, fetchAll, fetchOne, remove };
 });
 
 /** Extrae un mensaje de error legible (en español) de un error de $fetch. */

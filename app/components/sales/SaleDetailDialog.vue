@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DownloadIcon, PrinterIcon } from "@lucide/vue";
+import { DownloadIcon, PrinterIcon, Trash2Icon } from "@lucide/vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,12 +18,37 @@ import { PAYMENT_METHOD_LABELS, type Sale } from "~/types/sale";
  */
 const props = defineProps<{ saleId: number | null }>();
 const open = defineModel<boolean>("open", { default: false });
+const emit = defineEmits<{ cancelled: [id: number] }>();
 
 const sales = useSalesStore();
 const config = useConfigStore();
 const auth = useAuthStore();
 const toast = useToast();
 const { generateReceiptPdf } = usePdf();
+
+// --- Anular venta ---
+const cancelOpen = ref(false);
+const cancelling = ref(false);
+
+async function confirmCancelSale() {
+  if (!props.saleId) return;
+  cancelling.value = true;
+  try {
+    await sales.remove(props.saleId);
+    toast.add({ title: "Venta anulada correctamente", color: "success" });
+    cancelOpen.value = false;
+    open.value = false;
+    emit("cancelled", props.saleId);
+  } catch (err: any) {
+    toast.add({
+      title: "No se pudo anular la venta",
+      description: err?.data?.message || "Ocurrió un error inesperado.",
+      color: "error",
+    });
+  } finally {
+    cancelling.value = false;
+  }
+}
 
 const sale = ref<Sale | null>(null);
 const loading = ref(false);
@@ -155,13 +180,21 @@ function downloadPdf() {
 
         <!-- Acciones -->
         <div class="flex flex-wrap justify-end gap-2">
+          <Button
+            v-if="auth.isAdmin"
+            variant="destructive"
+            @click="cancelOpen = true"
+          >
+            <Trash2Icon class="mr-2 size-4" aria-hidden="true" />
+            Anular venta
+          </Button>
           <Button variant="outline" @click="open = false">Cerrar</Button>
           <Button variant="outline" @click="downloadPdf">
-            <DownloadIcon class="mr-2 size-4" />
+            <DownloadIcon class="mr-2 size-4" aria-hidden="true" />
             Descargar PDF
           </Button>
           <Button @click="reprint">
-            <PrinterIcon class="mr-2 size-4" />
+            <PrinterIcon class="mr-2 size-4" aria-hidden="true" />
             Reimprimir ticket
           </Button>
         </div>
@@ -180,4 +213,19 @@ function downloadPdf() {
     class="pointer-events-none fixed -left-[9999px] top-0"
     aria-hidden="true"
   />
+
+  <!-- Confirmación de anulación de venta -->
+  <CommonConfirmDialog
+    v-model:open="cancelOpen"
+    title="Anular venta"
+    confirm-label="Anular Venta"
+    :loading="cancelling"
+    @confirm="confirmCancelSale"
+  >
+    <p class="text-sm text-muted-foreground">
+      ¿Seguro que deseas anular la venta
+      <span class="font-semibold text-foreground">#{{ props.saleId }}</span>?
+      Esta acción devolverá el stock de los productos al inventario y no se puede deshacer.
+    </p>
+  </CommonConfirmDialog>
 </template>

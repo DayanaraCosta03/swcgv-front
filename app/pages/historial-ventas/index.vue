@@ -5,6 +5,7 @@ import {
   FileSpreadsheetIcon,
   ReceiptIcon,
   SearchIcon,
+  Trash2Icon,
 } from "@lucide/vue";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -109,12 +110,43 @@ const todayRevenue = computed(() =>
     .reduce((sum, s) => sum + Number(s.totalAmount), 0),
 );
 
+const auth = useAuthStore();
+
 // --- Detalle ---
 const detailOpen = ref(false);
 const selectedId = ref<number | null>(null);
 function openDetail(sale: Sale) {
   selectedId.value = sale.id;
   detailOpen.value = true;
+}
+
+// --- Anular venta ---
+const cancelOpen = ref(false);
+const saleToCancel = ref<number | null>(null);
+const cancelling = ref(false);
+
+function askCancelSale(id: number) {
+  saleToCancel.value = id;
+  cancelOpen.value = true;
+}
+
+async function confirmCancelSale() {
+  if (!saleToCancel.value) return;
+  cancelling.value = true;
+  try {
+    await sales.remove(saleToCancel.value);
+    toast.add({ title: "Venta anulada correctamente", color: "success" });
+    cancelOpen.value = false;
+    await load();
+  } catch (err: any) {
+    toast.add({
+      title: "No se pudo anular la venta",
+      description: err?.data?.message || "Ocurrió un error inesperado.",
+      color: "error",
+    });
+  } finally {
+    cancelling.value = false;
+  }
 }
 
 // --- Helpers ---
@@ -270,9 +302,21 @@ function toPdf() {
                 </TableCell>
                 <TableCell class="text-right font-bold text-primary">{{ money(sale.totalAmount) }}</TableCell>
                 <TableCell class="text-right">
-                  <Button variant="ghost" size="sm" aria-label="Ver detalle" @click="openDetail(sale)">
-                    <EyeIcon class="size-4" />
-                  </Button>
+                  <div class="flex justify-end gap-1">
+                    <Button variant="ghost" size="sm" :aria-label="'Ver detalle de venta #' + sale.id" @click="openDetail(sale)">
+                      <EyeIcon class="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      v-if="auth.isAdmin"
+                      variant="ghost"
+                      size="sm"
+                      :aria-label="'Anular venta #' + sale.id"
+                      class="text-destructive hover:bg-destructive/10"
+                      @click="askCancelSale(sale.id)"
+                    >
+                      <Trash2Icon class="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             </TableBody>
@@ -296,6 +340,21 @@ function toPdf() {
       </CardContent>
     </Card>
 
-    <SaleDetailDialog v-model:open="detailOpen" :sale-id="selectedId" />
+    <SaleDetailDialog v-model:open="detailOpen" :sale-id="selectedId" @cancelled="load" />
+
+    <!-- Confirmación de anulación de venta -->
+    <CommonConfirmDialog
+      v-model:open="cancelOpen"
+      title="Anular venta"
+      confirm-label="Anular Venta"
+      :loading="cancelling"
+      @confirm="confirmCancelSale"
+    >
+      <p class="text-sm text-muted-foreground">
+        ¿Seguro que deseas anular la venta
+        <span class="font-semibold text-foreground">#{{ saleToCancel }}</span>?
+        Esta acción devolverá el stock de los productos al inventario y no se puede deshacer.
+      </p>
+    </CommonConfirmDialog>
   </div>
 </template>
